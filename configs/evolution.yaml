@@ -1,7 +1,7 @@
 algo:
   evolution:
     population: 64
-    generations: 300
+    generations: 100
     elites: 4
     tournament_k: 3
     crossover_rate: 0.7

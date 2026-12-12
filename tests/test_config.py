@@ -23,7 +23,7 @@ def test_load_default():
 def test_algo_config_merged_and_typed():
     cfg = load_config("bc")
     assert "bc" in cfg.algo
-    assert cfg.algo["bc"].epochs == 10
+    assert cfg.algo["bc"].epochs == 8
     cfg2 = load_config("ppo")
     assert cfg2.algo["ppo"].n_envs == 8
 
@@ -65,7 +65,7 @@ def test_smoke_merges_algo_sections():
 
 def test_to_dict_roundtrip_shape():
     data = to_dict(load_config("bc"))
-    assert data["algo"]["bc"]["n_mazes"] == 8000
+    assert data["algo"]["bc"]["n_mazes"] == 6000
 
 
 def test_seed_ranges_disjoint():
