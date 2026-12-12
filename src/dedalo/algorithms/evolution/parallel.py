@@ -7,7 +7,7 @@ import torch
 from dedalo.algorithms.evolution.fitness import fitness_from_records
 from dedalo.algorithms.evolution.genome import set_genome
 from dedalo.env.batch_runner import BatchRunner
-from dedalo.models.policy_net import PolicyNet
+from dedalo.models.factory import build_policy
 
 _WORKER: dict = {}
 
@@ -17,7 +17,7 @@ def _task(task):
     torch.set_num_threads(1)
     cfg_algo = cfg.algo["evolution"]
     if _WORKER.get("generation") != generation:
-        policy = PolicyNet(cfg.model.preset, cfg.env.window_radius)
+        policy = build_policy(cfg)
         runner = BatchRunner(policy, cfg.env.window_radius, cfg_algo.steps_factor,
                              cfg.env.min_steps, compute_structural=False,
                              keep_path=False)

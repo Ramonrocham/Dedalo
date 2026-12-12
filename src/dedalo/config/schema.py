@@ -59,6 +59,7 @@ class EnvConfig:
     window_radius: int = 3
     steps_factor: float = 10.0
     min_steps: int = 100
+    action_masking: bool = True
     rewards: RewardsConfig = field(default_factory=RewardsConfig)
     shaping: ShapingConfig = field(default_factory=ShapingConfig)
 

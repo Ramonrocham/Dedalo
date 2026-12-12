@@ -7,6 +7,7 @@ import numpy as np
 
 from dedalo.config.schema import Config
 from dedalo.models.checkpoint import load_checkpoint
+from dedalo.models.factory import build_policy
 from dedalo.models.policy_net import PolicyNet
 from dedalo.tracking.tracker import Tracker
 
@@ -20,7 +21,7 @@ class Algorithm(ABC):
         self.tracker = tracker
         self.rng = rng
         self.init_from = init_from
-        self.policy = PolicyNet(cfg.model.preset, cfg.env.window_radius)
+        self.policy = build_policy(cfg)
         if init_from is not None:
             self._load_init(init_from)
         self.tracker.set_manifest(n_params=self.policy.n_params(),

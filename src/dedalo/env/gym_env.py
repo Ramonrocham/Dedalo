@@ -24,6 +24,7 @@ class MazeGymEnv(gym.Env):
         self.observation_space = spaces.Dict({
             "window": spaces.Box(-2.0, 2.0, shape=(3, side, side), dtype=np.float32),
             "vec": spaces.Box(-2.0, 2.0, shape=(N_VEC,), dtype=np.float32),
+            "mask": spaces.Box(0.0, 1.0, shape=(4,), dtype=np.float32),
         })
         self.action_space = spaces.Discrete(4)
         self.stage_value = stage_value
@@ -35,6 +36,12 @@ class MazeGymEnv(gym.Env):
 
     def _sample_stage(self) -> int:
         return int(self.stage_value.value) if self.stage_value is not None else 0
+
+    def action_masks(self) -> np.ndarray:
+        """Máscara usada pelo MaskablePPO; chamada depois do reset."""
+        if self.core is None:
+            return np.ones(4, dtype=bool)
+        return self.core.valid_actions()
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)

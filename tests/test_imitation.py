@@ -5,6 +5,7 @@ import numpy as np
 from dedalo.algorithms.imitation.dataset import (
     DemoChunk,
     DemoDataset,
+    collect_expert_episode,
     collect_expert_maze,
     quantize_observation,
 )
@@ -13,6 +14,7 @@ from dedalo.config.loader import load_config
 from dedalo.env.core import MazeEnvCore
 from dedalo.env.observation import build_observation
 from dedalo.maze.presets import make_preset_maze
+from dedalo.maze.solver import ACTIONS
 from dedalo.tracking.run_dir import create_run_dir
 from dedalo.tracking.tracker import Tracker
 
@@ -23,6 +25,19 @@ def _make_tracker(tmp_path, algo, overrides):
     run_id, path = create_run_dir(root, algo, cfg.run.tag)
     tracker = Tracker(cfg, run_id, path, root, algo=algo)
     return cfg, tracker, path
+
+
+def test_expert_labels_never_point_to_a_wall():
+    cfg = load_config()
+    spec = make_preset_maze(cfg, 13, "hard", seed=0)
+    rng = np.random.default_rng(0)
+    windows, _vecs, labels = collect_expert_episode(
+        spec, cfg, rng, noise_eps=0.3)
+    center = cfg.env.window_radius
+    assert labels
+    for window, label in zip(windows, labels):
+        dr, dc = ACTIONS[label]
+        assert window[0, center + dr, center + dc] == 0
 
 
 def test_dataset_augmentation_and_batches():

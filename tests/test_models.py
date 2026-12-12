@@ -64,3 +64,35 @@ def test_no_value_head_for_behavioral_policies():
     logits, value = policy(torch.zeros(1, 3, 7, 7), torch.zeros(1, 7))
     assert logits.shape == (1, 4)
     assert value is None
+
+
+def test_action_masking_blocks_invalid_logits_and_act():
+    policy = PolicyNet("tiny", action_masking=True)
+    with torch.no_grad():
+        policy.policy_head.weight.zero_()
+        policy.policy_head.bias.copy_(torch.tensor([10.0, 0.0, 0.0, 0.0]))
+    mask = np.array([0.0, 1.0, 1.0, 0.0], dtype=np.float32)
+    logits, _ = policy(torch.zeros(1, 3, 7, 7), torch.zeros(1, 7),
+                       mask=mask)
+    assert float(logits[0, 0].detach()) < -1e8
+    assert float(logits[0, 3].detach()) < -1e8
+    assert float(logits[0, 1].detach()) >= 0.0
+    single = {"window": np.zeros((3, 7, 7), np.float32),
+              "vec": np.zeros(7, np.float32), "mask": mask}
+    assert policy.act(single, deterministic=True) in (1, 2)
+
+
+def test_v1_checkpoint_without_masking_fields_loads(tmp_path):
+    policy = PolicyNet("tiny")
+    payload = {
+        "format_version": 1,
+        "arch": {"preset": "tiny", "window_radius": 3, "with_value": False},
+        "state_dict": policy.state_dict(),
+        "meta": {"algo": "bc"},
+    }
+    path = tmp_path / "v1.pt"
+    torch.save(payload, path)
+    loaded, meta = load_checkpoint(path)
+    assert loaded.action_masking is False
+    assert meta["algo"] == "bc"
+    assert loaded.arch()["action_masking"] is False

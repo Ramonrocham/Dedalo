@@ -91,6 +91,7 @@ class BatchRunner:
                 batched = {
                     "window": np.stack([obs["window"] for obs in observations]),
                     "vec": np.stack([obs["vec"] for obs in observations]),
+                    "mask": np.stack([obs["mask"] for obs in observations]),
                 }
                 t0 = time.perf_counter()
                 actions = self.policy.act(batched, deterministic=True)

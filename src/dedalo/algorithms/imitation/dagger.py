@@ -45,7 +45,8 @@ def collect_rollouts(policy, specs, beta: float, cfg, rng,
     while active:
         observations = [build_observation(cores[i], radius) for i in active]
         batch = {"window": np.stack([o["window"] for o in observations]),
-                 "vec": np.stack([o["vec"] for o in observations])}
+                 "vec": np.stack([o["vec"] for o in observations]),
+                 "mask": np.stack([o["mask"] for o in observations])}
         actions = np.asarray(policy.act(batch, deterministic=True)).reshape(-1)
         for k, idx in enumerate(active):
             obs = observations[k]

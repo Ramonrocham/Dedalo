@@ -32,7 +32,8 @@ def load_checkpoint(path: str | Path, device: str = "cpu") -> tuple[PolicyNet, d
     arch = payload["arch"]
     policy = PolicyNet(preset=arch["preset"],
                        window_radius=int(arch["window_radius"]),
-                       with_value=bool(arch.get("with_value", False)))
+                       with_value=bool(arch.get("with_value", False)),
+                       action_masking=bool(arch.get("action_masking", False)))
     policy.load_state_dict(payload["state_dict"])
     policy.eval()
     return policy, dict(payload.get("meta", {}))

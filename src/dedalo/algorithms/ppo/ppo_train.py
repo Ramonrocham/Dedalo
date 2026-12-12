@@ -4,7 +4,7 @@ import multiprocessing as mp
 import os
 from functools import partial
 
-from stable_baselines3 import PPO
+from sb3_contrib import MaskablePPO
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecMonitor
 
 from dedalo.algorithms.base import Algorithm
@@ -15,7 +15,7 @@ from dedalo.env.gym_env import MazeGymEnv
 from dedalo.maze.curriculum import MazeSampler
 
 
-class TrackedPPO(PPO):
+class TrackedPPO(MaskablePPO):
     """PPO que avisa o callback depois de cada atualização de gradiente."""
 
     def train(self) -> None:

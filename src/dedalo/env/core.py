@@ -45,6 +45,16 @@ class MazeEnvCore:
         self.done = False
         self.path = [self.pos]
 
+    def valid_actions(self) -> np.ndarray:
+        """Máscara booleana das ações cujo destino não é parede."""
+        r, c = self.pos
+        mask = np.zeros(4, dtype=bool)
+        for action, (dr, dc) in enumerate(ACTIONS):
+            nr, nc = r + dr, c + dc
+            mask[action] = (in_bounds(self.grid, nr, nc)
+                            and self.grid[nr, nc] == 0)
+        return mask
+
     def step(self, action: int) -> dict:
         if self.done:
             raise RuntimeError("step() chamado após o fim do episódio; use reset().")

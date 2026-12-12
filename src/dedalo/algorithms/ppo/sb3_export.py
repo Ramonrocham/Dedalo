@@ -2,12 +2,13 @@
 
 import torch
 
+from dedalo.models.factory import build_policy
 from dedalo.models.policy_net import PolicyNet
 
 
 def export_policy(model, cfg) -> PolicyNet:
     """Copia encoder e cabeça de ação do SB3 para uma PolicyNet avaliável."""
-    policy = PolicyNet(cfg.model.preset, cfg.env.window_radius)
+    policy = build_policy(cfg)
     state = {}
     for key, value in model.policy.features_extractor.encoder.state_dict().items():
         state[f"encoder.{key}"] = value.detach().cpu().clone()

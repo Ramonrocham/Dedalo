@@ -20,14 +20,16 @@ from dedalo.maze.curriculum import MazeSampler
 from dedalo.models.policy_net import PolicyNet
 
 
-def random_genome(rng: np.random.Generator, preset: str, radius: int) -> np.ndarray:
+def random_genome(rng: np.random.Generator, preset: str, radius: int,
+                  action_masking: bool = False) -> np.ndarray:
     torch.manual_seed(int(rng.integers(2**31)))
-    return to_genome(PolicyNet(preset, radius))
+    return to_genome(PolicyNet(preset, radius,
+                               action_masking=action_masking))
 
 
 def breed(population: list[np.ndarray], fitnesses: np.ndarray, cfg_algo,
           rng: np.random.Generator, preset: str, radius: int,
-          sigma: float) -> list[np.ndarray]:
+          sigma: float, action_masking: bool = False) -> list[np.ndarray]:
     order = np.argsort(fitnesses)[::-1]
     size = len(population)
     elite_count = min(int(cfg_algo.elites), size)
@@ -35,7 +37,7 @@ def breed(population: list[np.ndarray], fitnesses: np.ndarray, cfg_algo,
     immigrant_count = min(int(round(cfg_algo.immigrants * size)),
                           size - len(next_pop))
     for _ in range(immigrant_count):
-        next_pop.append(random_genome(rng, preset, radius))
+        next_pop.append(random_genome(rng, preset, radius, action_masking))
     while len(next_pop) < size:
         a = population[tournament_select(fitnesses, cfg_algo.tournament_k, rng)]
         b = population[tournament_select(fitnesses, cfg_algo.tournament_k, rng)]
@@ -50,13 +52,15 @@ class Evolution(Algorithm):
 
     def _policy_from(self, genome: np.ndarray) -> PolicyNet:
         return from_genome(genome, self.cfg.model.preset,
-                           self.cfg.env.window_radius)
+                           self.cfg.env.window_radius,
+                           action_masking=self.cfg.env.action_masking)
 
     def _initial_population(self, count: int) -> list[np.ndarray]:
         population = [to_genome(self.policy)]
         while len(population) < count:
-            population.append(random_genome(self.rng, self.cfg.model.preset,
-                                            self.cfg.env.window_radius))
+            population.append(random_genome(
+                self.rng, self.cfg.model.preset,
+                self.cfg.env.window_radius, self.cfg.env.action_masking))
         return population
 
     def _train(self) -> None:
@@ -118,7 +122,8 @@ class Evolution(Algorithm):
                 pct.maybe_save(self.policy, generation)
                 population = breed(population, fitnesses, cfg_algo, self.rng,
                                    self.cfg.model.preset,
-                                   self.cfg.env.window_radius, sigma)
+                                   self.cfg.env.window_radius, sigma,
+                                   self.cfg.env.action_masking)
                 sigma = max(cfg_algo.sigma_min, sigma * cfg_algo.sigma_decay)
             self.policy = self._policy_from(best_genome)
             self.tracker.save_checkpoint(self.policy, "final")

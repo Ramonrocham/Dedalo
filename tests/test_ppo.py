@@ -3,7 +3,8 @@ import multiprocessing as mp
 
 import numpy as np
 import torch
-from stable_baselines3 import PPO
+from sb3_contrib import MaskablePPO
+from sb3_contrib.common.maskable.utils import get_action_masks
 
 from dedalo.algorithms.ppo.ppo_train import make_vec_env
 from dedalo.algorithms.ppo.sb3_adapter import policy_kwargs
@@ -23,7 +24,7 @@ from dedalo.tracking.tracker import Tracker
 def _model(cfg):
     stage_value = mp.Value("i", 0, lock=False)
     venv = make_vec_env(cfg, 0, 1, stage_value, cfg.algo["ppo"].gamma)
-    model = PPO(
+    model = MaskablePPO(
         "MultiInputPolicy", venv,
         n_steps=32, batch_size=32, n_epochs=1,
         policy_kwargs=policy_kwargs(cfg), seed=0, device="cpu",
@@ -47,6 +48,22 @@ def test_export_matches_sb3_logits():
         assert torch.allclose(actual, expected, atol=1e-5)
         single = {"window": obs["window"][0], "vec": obs["vec"][0]}
         assert exported.act(single, deterministic=True) in (0, 1, 2, 3)
+    finally:
+        venv.close()
+
+
+def test_maskable_ppo_only_predicts_valid_actions():
+    cfg = load_config("ppo", "smoke.yaml")
+    model, venv = _model(cfg)
+    try:
+        obs = venv.reset()
+        for _ in range(20):
+            masks = get_action_masks(venv)
+            actions, _ = model.predict(obs, deterministic=True,
+                                       action_masks=masks)
+            assert all(masks[i, int(actions[i])]
+                       for i in range(len(actions)))
+            obs, _, _dones, _infos = venv.step(actions)
     finally:
         venv.close()
 
@@ -84,4 +101,5 @@ def test_ppo_smoke(tmp_path):
     assert manifest["env_steps_total"] >= 512
     policy, _ = load_checkpoint(path / "models" / "final.pt")
     assert policy.act({"window": np.zeros((3, 7, 7), np.float32),
-                       "vec": np.zeros(7, np.float32)}) in (0, 1, 2, 3)
+                       "vec": np.zeros(7, np.float32),
+                       "mask": np.ones(4, np.float32)}) in (0, 1, 2, 3)

@@ -18,6 +18,7 @@ env:
   window_radius: 3
   steps_factor: 10
   min_steps: 100
+  action_masking: true
   rewards: {goal: 1.0, step: -0.005, wall: -0.02, revisit: -0.01}
   shaping: {mode: bfs_potential, scale: 0.02}
 

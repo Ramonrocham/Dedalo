@@ -9,6 +9,7 @@ from dedalo.env.observation import build_observation
 from dedalo.env.rewards import RewardCalculator
 from dedalo.maze.curriculum import MazeSampler
 from dedalo.maze.generator import generate_maze
+from dedalo.maze.presets import make_preset_maze
 from dedalo.maze.solver import ACTIONS, bfs_distances, optimal_action
 
 
@@ -53,9 +54,10 @@ def test_observation_shapes_identical_across_sizes():
         center = size // 2
         core, _ = _open_arena(size, (center, center), (center, center + 2))
         obs = build_observation(core, 3)
-        shapes.append((obs["window"].shape, obs["vec"].shape))
+        shapes.append((obs["window"].shape, obs["vec"].shape, obs["mask"].shape))
         assert obs["window"].shape == (3, 7, 7)
         assert obs["vec"].shape == (7,)
+        assert obs["mask"].shape == (4,)
     assert shapes[0] == shapes[1]
 
 
@@ -88,6 +90,31 @@ def test_observation_last_action_one_hot():
     obs = build_observation(core, 3)
     assert obs["vec"][3:].tolist() == [1.0, 0.0, 0.0, 0.0]
     assert obs["vec"][0] < 0  # saída acima
+
+
+def test_valid_actions_and_masked_random_has_no_wall_bumps():
+    core, grid = _open_arena(7, (1, 1), (5, 5))
+    assert core.valid_actions().tolist() == [False, True, True, False]
+    core.step(1)
+    assert core.valid_actions().tolist() == [False, True, True, True]
+
+    class MaskedRandom:
+        def __init__(self, seed=0):
+            self.rng = np.random.default_rng(seed)
+
+        def act(self, obs, deterministic=True):
+            out = []
+            for mask in obs["mask"]:
+                valid = np.flatnonzero(mask > 0.5)
+                out.append(int(self.rng.choice(valid)))
+            return np.asarray(out)
+
+    cfg = load_config()
+    specs = [make_preset_maze(cfg, 7, "hard", seed)
+             for seed in range(1000)]
+    records = BatchRunner(MaskedRandom(), 3, 4, 40).run(specs)
+    assert len(records) == 1000
+    assert all(record.wall_bumps == 0 for record in records)
 
 
 def test_reward_calculator():

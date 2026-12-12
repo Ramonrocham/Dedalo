@@ -13,6 +13,7 @@ dependencies = [
     "torch",
     "gymnasium",
     "stable-baselines3",
+    "sb3-contrib",
     "pygame",
     "matplotlib",
     "pyyaml",

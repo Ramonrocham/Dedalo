@@ -72,7 +72,11 @@ class DemoDataset:
             vecs[mask] = chunk.vecs[offsets[mask]]
             labels[mask] = chunk.labels[offsets[mask]]
         windows[:, 1] /= 4.0
-        return {"window": windows, "vec": vecs}, labels
+        masks = np.ones((batch_size, 4), dtype=np.float32)
+        center = self.radius
+        for action, (dr, dc) in enumerate(((-1, 0), (0, 1), (1, 0), (0, -1))):
+            masks[:, action] = (windows[:, 0, center + dr, center + dc] <= 0.5)
+        return {"window": windows, "vec": vecs, "mask": masks}, labels
 
 
 def quantize_observation(obs: dict) -> tuple[np.ndarray, np.ndarray]:

@@ -18,16 +18,29 @@ class Policy(Protocol):
 
 class PolicyNet(nn.Module):
     def __init__(self, preset: str = "small", window_radius: int = 3,
-                 with_value: bool = False):
+                 with_value: bool = False, action_masking: bool = False):
         super().__init__()
         self.encoder = Encoder(preset, window_radius)
         self.with_value = bool(with_value)
+        self.action_masking = bool(action_masking)
         self.policy_head = nn.Linear(self.encoder.out_dim, N_ACTIONS)
         self.value_head = nn.Linear(self.encoder.out_dim, 1) if with_value else None
 
-    def forward(self, window: torch.Tensor, vec: torch.Tensor):
+    def _masked_logits(self, logits: torch.Tensor, mask) -> torch.Tensor:
+        if not self.action_masking or mask is None:
+            return logits
+        mask_t = torch.as_tensor(mask, dtype=torch.bool, device=logits.device)
+        if mask_t.ndim == 1:
+            mask_t = mask_t.unsqueeze(0)
+        if mask_t.shape[0] == 1 and logits.shape[0] > 1:
+            mask_t = mask_t.expand_as(logits)
+        empty = ~mask_t.any(dim=-1, keepdim=True)
+        mask_t = torch.where(empty, torch.ones_like(mask_t), mask_t)
+        return logits.masked_fill(~mask_t, -1e9)
+
+    def forward(self, window: torch.Tensor, vec: torch.Tensor, mask=None):
         features = self.encoder(window, vec)
-        logits = self.policy_head(features)
+        logits = self._masked_logits(self.policy_head(features), mask)
         value = self.value_head(features) if self.value_head is not None else None
         return logits, value
 
@@ -42,17 +55,20 @@ class PolicyNet(nn.Module):
             "preset": self.encoder.preset,
             "window_radius": self.encoder.window_radius,
             "with_value": self.with_value,
+            "action_masking": self.action_masking,
         }
 
     @torch.no_grad()
     def act(self, obs: dict[str, np.ndarray], deterministic: bool = True):
         window = np.asarray(obs["window"], dtype=np.float32)
         vec = np.asarray(obs["vec"], dtype=np.float32)
+        mask = obs.get("mask")
         unbatched = window.ndim == 3
         if unbatched:
             window = window[None]
             vec = vec[None]
-        logits, _ = self.forward(torch.from_numpy(window), torch.from_numpy(vec))
+        logits, _ = self.forward(torch.from_numpy(window), torch.from_numpy(vec),
+                                 mask=mask)
         if deterministic:
             actions = torch.argmax(logits, dim=-1)
         else:

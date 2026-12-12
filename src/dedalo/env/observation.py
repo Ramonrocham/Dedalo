@@ -19,7 +19,7 @@ def window_side(radius: int) -> int:
 
 def observation_shapes(radius: int) -> dict[str, tuple[int, ...]]:
     side = window_side(radius)
-    return {"window": (3, side, side), "vec": (N_VEC,)}
+    return {"window": (3, side, side), "vec": (N_VEC,), "mask": (4,)}
 
 
 def build_observation(core: MazeEnvCore, radius: int) -> dict[str, np.ndarray]:
@@ -50,4 +50,5 @@ def build_observation(core: MazeEnvCore, radius: int) -> dict[str, np.ndarray]:
     vec[2] = min(math.log1p(dist) / math.log1p(100), 1.5)
     if core.last_action >= 0:
         vec[3 + core.last_action] = 1.0
-    return {"window": window, "vec": vec}
+    mask = core.valid_actions().astype(np.float32)
+    return {"window": window, "vec": vec, "mask": mask}
