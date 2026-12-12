@@ -79,6 +79,12 @@ A config resolvida é copiada para a pasta da run. Os tamanhos de treino vêm de
 `maze.train_sizes`; os presets `easy`/`medium`/`hard` são usados na avaliação e
 na visualização.
 
+`--resume RUN` e `--init-from RUN` carregam os pesos do checkpoint indicado
+(`best`, `final` ou `live`) em uma run nova. O estado do otimizador não é
+persistido; os detalhes estão em `DECISIONS.md`. Ao final do treino (sem
+`--no-post`), a run é avaliada no benchmark, os replays são gravados e o
+relatório é gerado.
+
 ## Estrutura de uma run
 
 ```text
@@ -127,17 +133,23 @@ alvos da seção 17 (bc < 10 min, dagger < 25 min, ppo < 45 min, evolution <
 
 | algoritmo | treino padrão | tempo aproximado |
 |---|---|---|
-| bc | 6000 labirintos, 8 épocas | ~9 min |
-| dagger | 800 labirintos iniciais, 15 iterações | ~12 min |
-| ppo | 1.000.000 passos | ~25 min |
-| evolution | população 64, 100 gerações | ~33 min |
+| bc | 5000 labirintos, 8 épocas | ~9 min (estimado) |
+| dagger | 800 labirintos iniciais, 15 iterações | ~14 min |
+| ppo | 1.000.000 passos | ~17 min |
+| evolution | população 64, 100 gerações | ~17 min |
 
-Para caber nos alvos, os padrões ficaram abaixo do esqueleto original do
-projeto: BC usa 6000 labirintos/8 épocas (em vez de 8000/10), PPO usa 1M
-passos (em vez de 2M) e evolução usa 100 gerações (em vez de 300). Em uma
-máquina mais lenta, reduza `algo.*` via `--set` ou use `configs/smoke.yaml`.
-Os tempos crescem aproximadamente linearmente com essas grandezas; a coleta do
-BC e o custo por geração da evolução dominam o total.
+Os tempos incluem avaliação final, relatório e replays. O BC foi medido com
+6000 labirintos (13 min); com 5000 e o renderizador com cache, a estimativa é
+~9 min. A evolução com 100 gerações fica bem abaixo do alvo de 40 min, mas é o
+método mais fraco no benchmark (5,7% de sucesso); aumentar
+`algo.evolution.generations` no YAML ou via `--set` melhora o resultado — as 300
+gerações do esqueleto original custariam ~33 min só de treino.
+
+Os padrões também ficaram abaixo do esqueleto original do projeto: BC usa 5000
+labirintos/8 épocas (em vez de 8000/10) e PPO usa 1M passos (em vez de 2M). Em
+uma máquina mais lenta, reduza `algo.*` via `--set` ou use
+`configs/smoke.yaml`. Os tempos crescem aproximadamente linearmente com essas
+grandezas; a coleta do BC e o custo por geração da evolução dominam o total.
 
 ## Pacote de posts
 

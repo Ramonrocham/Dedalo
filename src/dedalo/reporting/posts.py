@@ -52,6 +52,9 @@ def posts_command(runs: list[str], out: str | None = None) -> int:
             for media in replays.iterdir():
                 if media.is_file():
                     shutil.copy2(media, media_dir / f"{run['run_id']}_{media.name}")
+    side_by_side = out_dir / "side_by_side.gif"
+    if side_by_side.is_file():
+        shutil.copy2(side_by_side, media_dir / "side_by_side.gif")
     (out_dir / "README.txt").write_text(README, encoding="utf-8")
     print(f"Pacote gerado em {out_dir}")
     return 0

@@ -91,6 +91,9 @@ def test_compare_and_posts_require_same_benchmark(tmp_path, monkeypatch):
     out = tmp_path / "posts"
     facts = (out / "facts.md").read_text(encoding="utf-8")
     assert "Fonte:" in facts and "benchmark.cells" in facts
+    assert f"`runs/{first}/summary_posts.json`" in facts
+    assert f"`runs/{second}/summary_posts.json`" in facts
+    assert "`runs/bc/" not in facts and "`runs/dagger/" not in facts
     assert (out / "README.txt").is_file()
     assert (out / "configs" / f"{first}.yaml").is_file()
     assert (out / "summaries" / f"{second}.json").is_file()

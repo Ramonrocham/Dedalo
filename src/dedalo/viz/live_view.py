@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -90,8 +91,10 @@ def watch_train(run: str) -> int:
             last_read = now
             records = read_metrics(run_path / "metrics.jsonl")
             manifest = _read_manifest(run_path / "manifest.json")
-            policy, policy_mtime = _load_live(run_path, policy_mtime)
-            session = None if policy is None else session
+            new_policy, new_mtime = _load_live(run_path, policy_mtime)
+            if new_policy is not policy:
+                session = None
+            policy, policy_mtime = new_policy, new_mtime
         if session is None and policy is not None:
             size = unseen_size if use_unseen else train_size
             spec = make_preset_maze(cfg, size, "hard", _next_seed())
@@ -128,21 +131,26 @@ def _read_manifest(path: Path) -> dict:
 
 
 def _load_live(run_path: Path, previous_mtime: float = -1.0):
-    path = run_path / "models" / "live.pt"
-    if not path.is_file():
+    models = run_path / "models"
+    candidates = [path for path in (models / "live.pt", models / "final.pt",
+                                    models / "best.pt") if path.is_file()]
+    if not candidates:
         return None, previous_mtime
+    path = max(candidates, key=lambda candidate: candidate.stat().st_mtime)
     mtime = path.stat().st_mtime
-    if mtime == previous_mtime:
+    if mtime == previous_mtime and _load_live.cached_path == path:
         return _load_live.cached, previous_mtime
     try:
         policy, _ = load_checkpoint(path)
     except (RuntimeError, ValueError, OSError):
         return _load_live.cached, previous_mtime
     _load_live.cached = policy
+    _load_live.cached_path = path
     return policy, mtime
 
 
 _load_live.cached = None
+_load_live.cached_path = None
 
 
 def _draw(screen, surface, renderer, session, records, manifest, theme, run_name,
@@ -176,8 +184,9 @@ def _draw_counters(screen, panel_rect, records, manifest, theme) -> None:
     val = latest_validation(records)
     y = panel_rect.bottom - 64
     lines = [
+        f"progresso: {_progress_text(records)}",
         f"passos totais: {manifest.get('env_steps_total', 0)}",
-        f"duração: {manifest.get('duration_s', '—')} s",
+        f"duração: {_elapsed_s(manifest):.0f} s",
     ]
     for index, line in enumerate(lines):
         screen.blit(font.render(line, True, palette.muted),
@@ -188,3 +197,26 @@ def _draw_counters(screen, panel_rect, records, manifest, theme) -> None:
                                     for k, v in sorted(by_size.items()))
         screen.blit(font.render(text, True, palette.accent),
                     (panel_rect.left + 12, y))
+
+
+def _progress_text(records: list[dict]) -> str:
+    last = next((record for record in reversed(records)
+                 if record.get("kind") == "train"), {})
+    for key in ("generation", "iteration", "epoch", "step"):
+        if key in last:
+            return f"{key} {last[key]}"
+    return "—"
+
+
+def _elapsed_s(manifest: dict) -> float:
+    duration = manifest.get("duration_s")
+    if duration is not None:
+        return float(duration)
+    started = manifest.get("started_at")
+    if not started:
+        return 0.0
+    try:
+        begin = datetime.fromisoformat(started)
+    except ValueError:
+        return 0.0
+    return (datetime.now(timezone.utc) - begin).total_seconds()

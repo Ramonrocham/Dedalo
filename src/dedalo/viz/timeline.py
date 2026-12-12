@@ -64,7 +64,16 @@ def render_timeline(spec, policies, cfg, labels, theme: str = "neon",
         step_index += 1
     _compose(canvas, surfaces, labels, theme, frame_width, frame_height)
     frames.append(MazeRenderer.to_array(canvas))
-    return frames
+    summaries = [
+        {
+            "success": session.core.success,
+            "steps": session.core.steps,
+            "optimal": session.optimal,
+            "truncated": session.core.truncated,
+        }
+        for session in sessions
+    ]
+    return frames, summaries
 
 
 def write_timeline(frames, gif_path: Path, png_path: Path) -> None:

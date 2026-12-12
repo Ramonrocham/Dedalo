@@ -127,6 +127,9 @@ def _draw(renderer, screen, session, cfg, show_window, run_name, speed,
         f"revisitas {core.revisit_steps} | velocidade {speed:.1f}",
         f"estado {state} | tamanho {session.spec.size} | preset "
         f"{session.spec.preset} | {'pausado' if paused else 'rodando'}",
+        f"becos {session.structural['dead_end_density']:.2f} | "
+        f"ciclos {session.structural['loop_count']} | "
+        f"armadilha {session.structural['trap_score']:.2f}",
     ]
     renderer.draw_footer(screen, lines, run_name)
     pygame.display.flip()

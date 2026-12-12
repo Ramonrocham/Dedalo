@@ -37,7 +37,7 @@ class MazeRenderer:
         theme = get_theme(self.theme_name)
         surface.fill(theme.bg)
         cell, ox, oy = self.layout(spec.size)
-        self._draw_cells(surface, spec, theme, cell, ox, oy)
+        surface.blit(self._cell_layer(spec, theme, cell), (ox, oy))
         self._draw_trail(surface, core, theme, cell, ox, oy)
         self._draw_goal(surface, spec, theme, cell, ox, oy, pulse)
         if show_window:
@@ -45,22 +45,29 @@ class MazeRenderer:
         self._draw_agent(surface, core, theme, cell, ox, oy)
         self._draw_border(surface, spec, theme, cell, ox, oy)
 
-    def _draw_cells(self, surface, spec, theme, cell, ox, oy) -> None:
+    def _cell_layer(self, spec, theme, cell) -> pygame.Surface:
+        key = (spec.seed, spec.size, theme.name, cell)
+        if getattr(self, "_cells_key", None) == key:
+            return self._cells_layer
         grid = spec.grid
+        layer = pygame.Surface((cell * spec.size, cell * spec.size))
+        layer.fill(theme.bg)
         for row in range(spec.size):
             for col in range(spec.size):
-                rect = pygame.Rect(ox + col * cell, oy + row * cell, cell, cell)
+                rect = pygame.Rect(col * cell, row * cell, cell, cell)
                 if grid[row, col] != 0:
                     color = wall_tint(theme.wall, spec.seed, row, col)
-                    pygame.draw.rect(surface, color, rect)
+                    pygame.draw.rect(layer, color, rect)
                     if cell >= 8:
-                        pygame.draw.line(surface, mix(color, theme.bg, 0.25),
+                        pygame.draw.line(layer, mix(color, theme.bg, 0.25),
                                          rect.topleft, rect.topright)
                 else:
                     color = floor_tint(theme.floor, theme.wall, spec.seed, row, col)
-                    pygame.draw.rect(surface, color, rect)
+                    pygame.draw.rect(layer, color, rect)
                     if cell >= 10:
-                        pygame.draw.rect(surface, theme.grid_line, rect, 1)
+                        pygame.draw.rect(layer, theme.grid_line, rect, 1)
+        self._cells_key, self._cells_layer = key, layer
+        return layer
 
     def _cell_center(self, pos, cell, ox, oy) -> tuple[int, int]:
         return ox + pos[1] * cell + cell // 2, oy + pos[0] * cell + cell // 2
@@ -71,10 +78,11 @@ class MazeRenderer:
             return
         total = max(len(path) - 1, 1)
         width = max(2, cell // 4)
-        for index, pos in enumerate(path[:-1]):
+        stride = max(1, len(path) // 400)
+        for index in range(0, len(path) - 1, stride):
             t = index / total
             color = mix(theme.trail_start, theme.trail_end, t)
-            center = self._cell_center(pos, cell, ox, oy)
+            center = self._cell_center(path[index], cell, ox, oy)
             pygame.draw.circle(surface, color, center, width)
 
     def _draw_goal(self, surface, spec, theme, cell, ox, oy, pulse) -> None:

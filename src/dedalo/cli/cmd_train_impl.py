@@ -10,7 +10,7 @@ import numpy as np
 from dedalo.algorithms.common import resolve_init_checkpoint
 from dedalo.algorithms.registry import create_algorithm
 from dedalo.config.loader import load_config
-from dedalo.evaluation.evaluator import evaluate_run, make_validation_fn
+from dedalo.evaluation.evaluator import make_validation_fn
 from dedalo.tracking.run_dir import create_run_dir, resolve_run
 from dedalo.tracking.tracker import Tracker
 
@@ -40,15 +40,19 @@ def _start_watch(run_id: str):
         return None
 
 
-def _post_process(run_id: str, runs_root: Path) -> float | None:
+def _evaluate(run_id: str, runs_root: Path) -> float | None:
+    from dedalo.evaluation.evaluator import evaluate_run
+
+    summary = evaluate_run(run_id, runs_root=runs_root)
+    return summary.get("generalization", {}).get("success_train_range")
+
+
+def _report_and_record(run_id: str) -> None:
     from dedalo.reporting.summary import report_command
     from dedalo.viz.record_command import record_command
 
-    summary = evaluate_run(run_id, runs_root=runs_root)
-    final_success = summary.get("generalization", {}).get("success_train_range")
-    report_command(run_id)
     record_command(run_id)
-    return final_success
+    report_command(run_id)
 
 
 def train_command(args) -> int:
@@ -89,7 +93,18 @@ def train_command(args) -> int:
     if args.no_post:
         tracker.finish("completed")
     else:
-        final_success = _post_process(run_id, root)
+        try:
+            final_success = _evaluate(run_id, root)
+        except Exception:
+            tracker.finish("failed")
+            raise
         tracker.finish("completed", final_success=final_success)
+        try:
+            _report_and_record(run_id)
+        except Exception:
+            from dedalo.tracking.manifest import update_manifest
+
+            update_manifest(tracker.manifest_path, status="failed")
+            raise
     print(f"Run concluída: {run_path}")
     return 0

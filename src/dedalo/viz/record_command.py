@@ -15,7 +15,7 @@ def _odd(value: int) -> int:
     return int(value) if int(value) % 2 == 1 else int(value) + 1
 
 
-def _plan(cfg, quick: bool) -> list[tuple[str, int, str, int]]:
+def _plan(cfg, quick: bool, cells: list[dict]) -> list[tuple[str, int, str, int]]:
     train_max = max(cfg.maze.train_sizes)
     if quick:
         return [
@@ -23,12 +23,29 @@ def _plan(cfg, quick: bool) -> list[tuple[str, int, str, int]]:
             ("solve_hard_train_size.gif", _odd(max(7, train_max)), "hard", 102),
             ("solve_unseen_large.gif", _odd(max(11, train_max + 2)), "hard", 103),
         ]
+    sizes = sorted({int(cell["size"]) for cell in cells}) or [61]
+    solved = sorted({int(cell["size"]) for cell in cells
+                     if float(cell.get("success", 0.0)) > 0.0})
+    unseen = next((size for size in reversed(solved) if size > train_max), None)
+    if unseen is None:
+        unseen = _odd(max(31, train_max + 10))
     return [
         ("solve_easy_small.gif", 11, "easy", 201),
         ("solve_hard_train_size.gif", _odd(train_max), "hard", 202),
-        ("solve_unseen_large.gif", _odd(max(31, train_max + 10)), "hard", 203),
-        ("solve_largest_benchmark.gif", 61, "hard", 204),
+        ("solve_unseen_large.gif", _odd(unseen), "hard", 203),
+        ("solve_largest_benchmark.gif", _odd(max(sizes)), "hard", 204),
     ]
+
+
+def _eval_cells(run_path: Path) -> list[dict]:
+    path = run_path / "eval" / "final_summary.json"
+    if not path.is_file():
+        return []
+    import json
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("cells", [])
+    except json.JSONDecodeError:
+        return []
 
 
 def record_command(run: str, quick: bool = False) -> int:
@@ -38,12 +55,13 @@ def record_command(run: str, quick: bool = False) -> int:
     policy, _ = load_checkpoint(best_checkpoint(run_path))
     out_dir = run_path / "replays"
     width, height = (480, 420) if quick else (760, 620)
-    max_frames = 120 if quick else 300
+    max_frames = 120 if quick else 260
     generated = []
-    for name, size, preset, seed in _plan(cfg, quick):
+    for name, size, preset, seed in _plan(cfg, quick, _eval_cells(run_path)):
         spec = make_preset_maze(cfg, size, preset, seed)
+        frames = max_frames if size <= 31 else max(120, max_frames // 2)
         summary = render_and_write(spec, policy, cfg, out_dir / name,
-                                   cfg.viz.theme, width, height, max_frames)
+                                   cfg.viz.theme, width, height, frames)
         generated.append((name, summary))
     failure = _record_failure(cfg, policy, out_dir, width, height, max_frames,
                               quick)
@@ -85,9 +103,12 @@ def _record_timeline(cfg, run_path, out_dir, quick, width, height):
     size = 9 if quick else _odd(max(11, max(cfg.maze.train_sizes)))
     spec = make_preset_maze(cfg, size, "hard", 401)
     frame_w = max(180, width // len(policies))
-    frames = render_timeline(spec, policies, cfg,
-                             [label.replace("ckpt_", "") for label, _ in checkpoints],
-                             cfg.viz.theme, frame_w, height,
-                             max_frames=80 if quick else 160)
+    frames, summaries = render_timeline(
+        spec, policies, cfg,
+        [label.replace("ckpt_", "") for label, _ in checkpoints],
+        cfg.viz.theme, frame_w, height,
+        max_frames=80 if quick else 160)
     write_timeline(frames, out_dir / "timeline.gif", out_dir / "timeline.png")
-    return "timeline.gif", {"success": False, "steps": len(frames)}
+    final = summaries[-1]
+    return "timeline.gif", {"success": final["success"],
+                            "steps": final["steps"]}

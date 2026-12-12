@@ -101,6 +101,7 @@ class Evolution(Algorithm):
                     fitness_mean=float(np.mean(fitnesses)),
                     fitness_median=float(np.median(fitnesses)),
                     fitness_std=float(np.std(fitnesses)),
+                    fitness_values=[round(float(value), 4) for value in fitnesses],
                     best_success=float(stats[best_index]["success_rate"]),
                     sigma=sigma,
                     diversity=div,

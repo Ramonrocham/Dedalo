@@ -1,6 +1,6 @@
 algo:
   bc:
-    n_mazes: 6000
+    n_mazes: 5000
     noise_eps: 0.1
     augment: true
     epochs: 8

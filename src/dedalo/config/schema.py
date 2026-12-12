@@ -99,7 +99,7 @@ class EvaluationConfig:
 
 @dataclass
 class BCConfig:
-    n_mazes: int = 6000
+    n_mazes: int = 5000
     noise_eps: float = 0.1
     augment: bool = True
     epochs: int = 8

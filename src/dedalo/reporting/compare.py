@@ -122,8 +122,8 @@ def write_side_by_side(runs: list[dict], root: Path, gif_path: Path) -> Path | N
     spec = make_preset_maze(cfg, size, "hard", 501)
     frame_w = max(150, min(320, 1100 // max(len(policies), 1)))
     labels = [run.get("algo", "?") for run in runs]
-    frames = render_timeline(spec, policies, cfg, labels, cfg.viz.theme,
-                             frame_w, 300, max_frames=120)
+    frames, _ = render_timeline(spec, policies, cfg, labels, cfg.viz.theme,
+                                frame_w, 300, max_frames=120)
     write_timeline(frames, gif_path, gif_path.with_suffix(".png"))
     return gif_path
 

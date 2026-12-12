@@ -2,6 +2,7 @@
 
 from dedalo.env.core import MazeEnvCore, max_steps_for
 from dedalo.env.observation import build_observation
+from dedalo.maze.metrics import structural_metrics
 from dedalo.maze.solver import bfs_distances
 
 
@@ -12,6 +13,7 @@ class EpisodeSession:
         self.policy = policy
         dist_start = bfs_distances(spec.grid, spec.start)
         self.optimal = int(dist_start[spec.goal])
+        self.structural = structural_metrics(spec.grid, spec.start, spec.goal)
         self.core = MazeEnvCore(
             spec.grid, spec.start, spec.goal,
             max_steps_for(self.optimal, cfg.env.steps_factor,

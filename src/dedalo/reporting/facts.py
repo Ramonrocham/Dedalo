@@ -70,29 +70,33 @@ def _facts_best_preset(payload: dict, lines: list[str]) -> None:
                       for cell in run["benchmark"].get("cells", [])})
     for preset in presets:
         stats = {}
+        labels = {}
         for run in payload["runs"]:
             wins, total = _preset_totals(run, preset)
             if total:
-                stats[run["algo"]] = (wins / total, *wilson_interval(wins, total), total)
+                run_id = run["run_id"]
+                stats[run_id] = (wins / total, *wilson_interval(wins, total), total)
+                labels[run_id] = run["algo"]
         if len(stats) < 2:
             continue
         ordered = sorted(stats.items(), key=lambda item: item[1][0], reverse=True)
         best, second = ordered[0], ordered[1]
+        best_algo, second_algo = labels[best[0]], labels[second[0]]
         if best[1][1] > second[1][2]:
             lines.append(
-                f"- No preset {preset}, {best[0]} teve o maior sucesso agregado: "
+                f"- No preset {preset}, {best_algo} teve o maior sucesso agregado: "
                 f"{best[1][0] * 100:.1f}% ({_ci(best[1][1], best[1][2])}, "
-                f"n={best[1][3]}); o segundo foi {second[0]} com "
+                f"n={best[1][3]}); o segundo foi {second_algo} com "
                 f"{second[1][0] * 100:.1f}% ({_ci(second[1][1], second[1][2])}, "
                 f"n={second[1][3]}). Fonte: {_cell_source(best[0])} e "
                 f"{_cell_source(second[0])}."
             )
         else:
             lines.append(
-                f"- No preset {preset}, a diferença entre {best[0]} e {second[0]} "
+                f"- No preset {preset}, a diferença entre {best_algo} e {second_algo} "
                 f"não é conclusiva: os IC95% se sobrepõem "
-                f"({best[0]} {_ci(best[1][1], best[1][2])}; "
-                f"{second[0]} {_ci(second[1][1], second[1][2])}). "
+                f"({best_algo} {_ci(best[1][1], best[1][2])}; "
+                f"{second_algo} {_ci(second[1][1], second[1][2])}). "
                 f"Fonte: {_cell_source(best[0])} e {_cell_source(second[0])}."
             )
 

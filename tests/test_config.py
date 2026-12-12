@@ -65,7 +65,7 @@ def test_smoke_merges_algo_sections():
 
 def test_to_dict_roundtrip_shape():
     data = to_dict(load_config("bc"))
-    assert data["algo"]["bc"]["n_mazes"] == 6000
+    assert data["algo"]["bc"]["n_mazes"] == 5000
 
 
 def test_seed_ranges_disjoint():
