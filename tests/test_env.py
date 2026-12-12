@@ -92,6 +92,31 @@ def test_observation_last_action_one_hot():
     assert obs["vec"][0] < 0  # saída acima
 
 
+def test_observation_v2_memory_and_log_visits():
+    core, _ = _open_arena(21, (10, 10), (10, 18))
+    obs = build_observation(core, 3, 2, 10)
+    assert obs["window"].shape == (3, 7, 7)
+    assert obs["memory"].shape == (3, 21, 21)
+    assert obs["memory"][2].sum() > 0  # há células ainda desconhecidas
+    center = obs["window"][1, 3, 3]
+    assert 0.0 < center < 1.0  # visitas em escala log, sem saturar em 4
+    for _ in range(12):
+        core.step(1)
+        core.step(3)
+    obs2 = build_observation(core, 3, 2, 10)
+    assert obs2["window"][1, 3, 3] < 1.0
+    assert obs2["window"][1, 3, 3] >= center
+
+
+def test_observation_v2_does_not_leak_unseen_walls():
+    core, grid = _open_arena(21, (10, 10), (10, 18))
+    before = build_observation(core, 3, 2, 10)
+    grid[10, 15] = 1  # parede distante, nunca vista pelo agente
+    after = build_observation(core, 3, 2, 10)
+    for key in ("window", "vec", "mask", "memory"):
+        assert np.array_equal(before[key], after[key])
+
+
 def test_valid_actions_and_masked_random_has_no_wall_bumps():
     core, grid = _open_arena(7, (1, 1), (5, 5))
     assert core.valid_actions().tolist() == [False, True, True, False]

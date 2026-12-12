@@ -54,6 +54,8 @@ class BatchRunner:
         self.min_steps = int(min_steps)
         self.compute_structural = bool(compute_structural)
         self.keep_path = bool(keep_path)
+        self.obs_version = int(getattr(policy, "obs_version", 1))
+        self.memory_radius = int(getattr(policy, "memory_radius", 10))
 
     def prepare(self, spec: MazeSpec) -> PreparedEpisode:
         dist_start = bfs_distances(spec.grid, spec.start)
@@ -86,12 +88,14 @@ class BatchRunner:
                     [prepared[i].dist_goal for i in active])
                 elapsed = (time.perf_counter() - t0) * 1000.0
             else:
-                observations = [build_observation(cores[i], self.radius)
-                                for i in active]
+                observations = [
+                    build_observation(cores[i], self.radius, self.obs_version,
+                                      self.memory_radius)
+                    for i in active
+                ]
                 batched = {
-                    "window": np.stack([obs["window"] for obs in observations]),
-                    "vec": np.stack([obs["vec"] for obs in observations]),
-                    "mask": np.stack([obs["mask"] for obs in observations]),
+                    key: np.stack([obs[key] for obs in observations])
+                    for key in observations[0]
                 }
                 t0 = time.perf_counter()
                 actions = self.policy.act(batched, deterministic=True)

@@ -10,13 +10,16 @@ class SB3MazeExtractor(BaseFeaturesExtractor):
     """Encoda a observação dict (window, vec) com o mesmo Encoder do projeto."""
 
     def __init__(self, observation_space, preset: str = "small",
-                 window_radius: int = 3):
+                 window_radius: int = 3, obs_version: int = 1,
+                 memory_radius: int = 10):
         super().__init__(observation_space, features_dim=1)
-        self.encoder = Encoder(preset, window_radius)
+        self.encoder = Encoder(preset, window_radius, obs_version=obs_version,
+                               memory_radius=memory_radius)
         self._features_dim = self.encoder.out_dim
 
     def forward(self, observations: dict[str, torch.Tensor]) -> torch.Tensor:
-        return self.encoder(observations["window"], observations["vec"])
+        return self.encoder(observations["window"], observations["vec"],
+                            observations.get("memory"))
 
 
 def policy_kwargs(cfg) -> dict:
@@ -25,6 +28,8 @@ def policy_kwargs(cfg) -> dict:
         "features_extractor_kwargs": {
             "preset": cfg.model.preset,
             "window_radius": cfg.env.window_radius,
+            "obs_version": cfg.obs.version,
+            "memory_radius": cfg.obs.memory_radius,
         },
         "net_arch": [],
     }

@@ -112,6 +112,10 @@ def validate_config(cfg: Config) -> None:
         raise ConfigError("env.window_radius deve ser >= 1.")
     if cfg.env.steps_factor <= 0 or cfg.env.min_steps < 1:
         raise ConfigError("env.steps_factor e env.min_steps devem ser positivos.")
+    if cfg.obs.version not in (1, 2):
+        raise ConfigError("obs.version deve ser 1 ou 2.")
+    if cfg.obs.memory_radius < cfg.env.window_radius:
+        raise ConfigError("obs.memory_radius deve ser >= env.window_radius.")
     if cfg.env.shaping.mode not in VALID_SHAPING:
         raise ConfigError(f"env.shaping.mode deve ser um de {VALID_SHAPING}.")
     if cfg.model.preset not in VALID_PRESETS:

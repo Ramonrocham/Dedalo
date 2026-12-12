@@ -82,6 +82,17 @@ def test_action_masking_blocks_invalid_logits_and_act():
     assert policy.act(single, deterministic=True) in (1, 2)
 
 
+def test_observation_v2_encoder_shapes_and_parameter_budget():
+    policy = PolicyNet("small", obs_version=2, memory_radius=10,
+                       action_masking=True)
+    logits, _ = policy(torch.zeros(2, 3, 7, 7), torch.zeros(2, 7),
+                       memory=torch.zeros(2, 3, 21, 21))
+    assert logits.shape == (2, 4)
+    assert 50_000 <= policy.n_params() <= 80_000
+    assert policy.arch()["obs_version"] == 2
+    assert policy.arch()["memory_radius"] == 10
+
+
 def test_v1_checkpoint_without_masking_fields_loads(tmp_path):
     policy = PolicyNet("tiny")
     payload = {

@@ -19,16 +19,19 @@ def set_genome(policy: PolicyNet, genome: np.ndarray) -> PolicyNet:
 
 
 def from_genome(genome: np.ndarray, preset: str, window_radius: int,
-                with_value: bool = False,
-                action_masking: bool = False) -> PolicyNet:
+                with_value: bool = False, action_masking: bool = False,
+                obs_version: int = 1, memory_radius: int = 10) -> PolicyNet:
     policy = PolicyNet(preset, window_radius, with_value=with_value,
-                       action_masking=action_masking)
+                       action_masking=action_masking, obs_version=obs_version,
+                       memory_radius=memory_radius)
     set_genome(policy, genome)
     policy.eval()
     return policy
 
 
 def genome_size(preset: str, window_radius: int, with_value: bool = False,
-                action_masking: bool = False) -> int:
+                action_masking: bool = False, obs_version: int = 1,
+                memory_radius: int = 10) -> int:
     return PolicyNet(preset, window_radius, with_value=with_value,
-                     action_masking=action_masking).n_params()
+                     action_masking=action_masking, obs_version=obs_version,
+                     memory_radius=memory_radius).n_params()

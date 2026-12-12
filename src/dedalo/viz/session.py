@@ -22,7 +22,10 @@ class EpisodeSession:
     def step(self) -> bool:
         if self.core.done:
             return False
-        obs = build_observation(self.core, self.cfg.env.window_radius)
+        obs = build_observation(
+            self.core, self.cfg.env.window_radius,
+            int(getattr(self.policy, "obs_version", 1)),
+            int(getattr(self.policy, "memory_radius", 10)))
         action = int(self.policy.act(obs, deterministic=True))
         self.core.step(action)
         return not self.core.done

@@ -65,6 +65,12 @@ class EnvConfig:
 
 
 @dataclass
+class ObsConfig:
+    version: int = 1
+    memory_radius: int = 10
+
+
+@dataclass
 class ModelConfig:
     preset: str = "small"
 
@@ -179,6 +185,7 @@ class Config:
     run: RunConfig = field(default_factory=RunConfig)
     maze: MazeConfig = field(default_factory=MazeConfig)
     env: EnvConfig = field(default_factory=EnvConfig)
+    obs: ObsConfig = field(default_factory=ObsConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
     curriculum: CurriculumConfig = field(default_factory=CurriculumConfig)
     validation: ValidationConfig = field(default_factory=ValidationConfig)

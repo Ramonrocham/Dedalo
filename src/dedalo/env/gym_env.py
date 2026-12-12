@@ -6,7 +6,7 @@ from gymnasium import spaces
 
 from dedalo.config.schema import Config
 from dedalo.env.core import MazeEnvCore, max_steps_for
-from dedalo.env.observation import build_observation, N_VEC, window_side
+from dedalo.env.observation import build_observation, observation_shapes
 from dedalo.env.rewards import RewardCalculator
 from dedalo.maze.curriculum import sample_training_maze
 from dedalo.maze.solver import bfs_distances
@@ -20,11 +20,13 @@ class MazeGymEnv(gym.Env):
         super().__init__()
         self.cfg = cfg
         self.radius = cfg.env.window_radius
-        side = window_side(self.radius)
+        shapes = observation_shapes(self.radius, cfg.obs.version,
+                                    cfg.obs.memory_radius)
+        low = {"window": -2.0, "vec": -2.0, "mask": 0.0, "memory": 0.0}
+        high = {"window": 2.0, "vec": 2.0, "mask": 1.0, "memory": 1.0}
         self.observation_space = spaces.Dict({
-            "window": spaces.Box(-2.0, 2.0, shape=(3, side, side), dtype=np.float32),
-            "vec": spaces.Box(-2.0, 2.0, shape=(N_VEC,), dtype=np.float32),
-            "mask": spaces.Box(0.0, 1.0, shape=(4,), dtype=np.float32),
+            key: spaces.Box(low[key], high[key], shape=shape, dtype=np.float32)
+            for key, shape in shapes.items()
         })
         self.action_space = spaces.Discrete(4)
         self.stage_value = stage_value
@@ -59,9 +61,13 @@ class MazeGymEnv(gym.Env):
                                               self.cfg.env.min_steps))
         self._dist_goal = bfs_distances(spec.grid, spec.goal)
         self._reward = RewardCalculator(self.cfg.env, self._dist_goal, self.gamma)
-        obs = build_observation(self.core, self.radius)
+        obs = self._observation()
         info = {"size": spec.size, "optimal_length": optimal, "seed": spec.seed}
         return obs, info
+
+    def _observation(self) -> dict[str, np.ndarray]:
+        return build_observation(self.core, self.radius, self.cfg.obs.version,
+                                 self.cfg.obs.memory_radius)
 
     def step(self, action):
         before = self.core.pos
@@ -79,4 +85,4 @@ class MazeGymEnv(gym.Env):
             "optimal_length": self._optimal,
             "seed": self.spec.seed,
         }
-        return build_observation(self.core, self.radius), reward, terminated, truncated, info
+        return (self._observation(), reward, terminated, truncated, info)

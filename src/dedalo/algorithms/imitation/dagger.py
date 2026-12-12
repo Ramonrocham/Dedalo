@@ -8,6 +8,7 @@ from dedalo.algorithms.imitation.dataset import (
     DemoChunk,
     DemoDataset,
     collect_expert_dataset,
+    pack_memory,
     quantize_observation,
 )
 from dedalo.algorithms.imitation.trainer import train_epochs
@@ -17,10 +18,15 @@ from dedalo.maze.curriculum import MazeSampler
 from dedalo.maze.solver import bfs_distances, optimal_action
 
 
-def _empty_chunk(radius: int) -> DemoChunk:
+def _empty_chunk(cfg) -> DemoChunk:
+    radius = cfg.env.window_radius
     side = 2 * radius + 1
-    return DemoChunk(np.zeros((0, 3, side, side), np.uint8),
-                     np.zeros((0, 7), np.float32), np.zeros(0, np.int64))
+    chunk = DemoChunk(np.zeros((0, 3, side, side), np.uint8),
+                      np.zeros((0, 7), np.float32), np.zeros(0, np.int64))
+    if cfg.obs.version >= 2:
+        mside = 2 * cfg.obs.memory_radius + 1
+        chunk.memories = pack_memory(np.zeros((0, 3, mside, mside), np.uint8))
+    return chunk
 
 
 def collect_rollouts(policy, specs, beta: float, cfg, rng,
@@ -39,24 +45,30 @@ def collect_rollouts(policy, specs, beta: float, cfg, rng,
     windows = [[] for _ in range(n)]
     vecs = [[] for _ in range(n)]
     labels = [[] for _ in range(n)]
+    memories = [[] for _ in range(n)]
     successes = [False] * n
     steps = [0] * n
     active = list(range(n))
     while active:
-        observations = [build_observation(cores[i], radius) for i in active]
-        batch = {"window": np.stack([o["window"] for o in observations]),
-                 "vec": np.stack([o["vec"] for o in observations]),
-                 "mask": np.stack([o["mask"] for o in observations])}
+        observations = [
+            build_observation(cores[i], radius, cfg.obs.version,
+                              cfg.obs.memory_radius)
+            for i in active
+        ]
+        batch = {key: np.stack([o[key] for o in observations])
+                 for key in observations[0]}
         actions = np.asarray(policy.act(batch, deterministic=True)).reshape(-1)
         for k, idx in enumerate(active):
             obs = observations[k]
             label = optimal_action(dist_goals[idx], cores[idx].pos, rng)
             if label < 0:
                 continue
-            window, vec = quantize_observation(obs)
+            window, vec, memory = quantize_observation(obs)
             windows[idx].append(window)
             vecs[idx].append(vec)
             labels[idx].append(label)
+            if memory is not None:
+                memories[idx].append(memory)
             action = label if rng.random() < beta else int(actions[k])
             cores[idx].step(action)
             steps[idx] += 1
@@ -66,10 +78,12 @@ def collect_rollouts(policy, specs, beta: float, cfg, rng,
     chunks = []
     for i in range(n):
         if labels[i]:
+            blob = (pack_memory(np.stack(memories[i]))
+                    if cfg.obs.version >= 2 else None)
             chunks.append(DemoChunk(np.stack(windows[i]), np.stack(vecs[i]),
-                                    np.asarray(labels[i], dtype=np.int64)))
+                                    np.asarray(labels[i], dtype=np.int64), blob))
         else:
-            chunks.append(_empty_chunk(radius))
+            chunks.append(_empty_chunk(cfg))
     return chunks, successes, int(sum(steps))
 
 
@@ -78,7 +92,8 @@ class DAgger(Algorithm):
 
     def _train(self) -> None:
         cfg_algo = self.cfg.algo["dagger"]
-        dataset = DemoDataset(self.cfg.env.window_radius)
+        dataset = DemoDataset(self.cfg.env.window_radius, self.cfg.obs.version,
+                              self.cfg.obs.memory_radius)
         if self.init_from is None:
             dataset = collect_expert_dataset(
                 self.cfg, cfg_algo.init_bc_mazes, self.rng, 0.0, True,

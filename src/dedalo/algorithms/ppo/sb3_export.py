@@ -32,5 +32,8 @@ def sb3_logits(model, observations) -> torch.Tensor:
 def policy_logits(policy: PolicyNet, observations) -> torch.Tensor:
     window = torch.as_tensor(observations["window"], dtype=torch.float32)
     vec = torch.as_tensor(observations["vec"], dtype=torch.float32)
-    logits, _ = policy(window, vec)
+    memory = observations.get("memory")
+    memory = (torch.as_tensor(memory, dtype=torch.float32)
+              if memory is not None else None)
+    logits, _ = policy(window, vec, memory=memory)
     return logits

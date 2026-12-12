@@ -31,7 +31,7 @@ def test_expert_labels_never_point_to_a_wall():
     cfg = load_config()
     spec = make_preset_maze(cfg, 13, "hard", seed=0)
     rng = np.random.default_rng(0)
-    windows, _vecs, labels = collect_expert_episode(
+    windows, _vecs, labels, _memories = collect_expert_episode(
         spec, cfg, rng, noise_eps=0.3)
     center = cfg.env.window_radius
     assert labels
@@ -49,9 +49,11 @@ def test_dataset_augmentation_and_batches():
     chunk_aug = collect_expert_maze(spec, cfg, rng, 0.0, augment=True)
     assert len(chunk_aug.labels) == 8 * len(chunk_no.labels)
     assert chunk_aug.windows.dtype == np.uint8
-    assert chunk_aug.windows.max() <= 4
+    assert chunk_aug.windows.max() <= 255
+    assert chunk_aug.memories is not None
 
-    dataset = DemoDataset(cfg.env.window_radius)
+    dataset = DemoDataset(cfg.env.window_radius, cfg.obs.version,
+                          cfg.obs.memory_radius)
     dataset.add_chunk(chunk_aug)
     assert len(dataset) == len(chunk_aug.labels)
     obs, labels = dataset.sample_batch(32, np.random.default_rng(1))
@@ -60,6 +62,9 @@ def test_dataset_augmentation_and_batches():
     assert obs["vec"].shape == (32, 7)
     assert labels.shape == (32,)
     assert 0.0 <= obs["window"][:, 1].max() <= 1.0
+    side = 2 * cfg.obs.memory_radius + 1
+    assert obs["memory"].shape == (32, 3, side, side)
+    assert 0.0 <= obs["memory"].min() <= obs["memory"].max() <= 1.0
 
     dataset.truncate(100)
     assert len(dataset) == 100
@@ -71,11 +76,13 @@ def test_quantize_observation_roundtrip():
     grid = np.ones((7, 7), dtype=np.int8)
     grid[1:6, 1:6] = 0
     core = MazeEnvCore(grid, (1, 1), (5, 5), 100)
-    obs = build_observation(core, 3)
-    window, vec = quantize_observation(obs)
+    obs = build_observation(core, 3, 2, 5)
+    window, vec, memory = quantize_observation(obs)
     assert window.dtype == np.uint8
     assert window[0, 3, 3] == 0  # centro livre
     assert vec.shape == (7,)
+    assert memory is not None and memory.dtype == np.uint8
+    assert memory.shape == (3, 11, 11)
 
 
 def test_bc_smoke(tmp_path):

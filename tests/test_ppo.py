@@ -38,15 +38,19 @@ def test_export_matches_sb3_logits():
     try:
         obs = venv.reset()
         side = 2 * cfg.env.window_radius + 1
+        mside = 2 * cfg.obs.memory_radius + 1
         batch = {
             "window": np.random.default_rng(0).random((4, 3, side, side)).astype(np.float32),
             "vec": np.random.default_rng(1).random((4, 7)).astype(np.float32),
+            "memory": np.random.default_rng(2).random((4, 3, mside, mside)).astype(np.float32),
+            "mask": np.ones((4, 4), dtype=np.float32),
         }
         exported = export_policy(model, cfg)
         expected = sb3_logits(model, batch)
         actual = policy_logits(exported, batch)
         assert torch.allclose(actual, expected, atol=1e-5)
-        single = {"window": obs["window"][0], "vec": obs["vec"][0]}
+        single = {"window": obs["window"][0], "vec": obs["vec"][0],
+                  "memory": obs["memory"][0], "mask": obs["mask"][0]}
         assert exported.act(single, deterministic=True) in (0, 1, 2, 3)
     finally:
         venv.close()
@@ -100,6 +104,8 @@ def test_ppo_smoke(tmp_path):
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["env_steps_total"] >= 512
     policy, _ = load_checkpoint(path / "models" / "final.pt")
+    mside = 2 * cfg.obs.memory_radius + 1
     assert policy.act({"window": np.zeros((3, 7, 7), np.float32),
                        "vec": np.zeros(7, np.float32),
+                       "memory": np.zeros((3, mside, mside), np.float32),
                        "mask": np.ones(4, np.float32)}) in (0, 1, 2, 3)

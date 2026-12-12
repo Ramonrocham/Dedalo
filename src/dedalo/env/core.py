@@ -36,6 +36,8 @@ class MazeEnvCore:
         self.steps = 0
         self.visits = np.zeros(self.grid.shape, dtype=np.int32)
         self.visits[self.pos] += 1
+        self.seen = np.zeros(self.grid.shape, dtype=bool)
+        self.seen_wall = np.zeros(self.grid.shape, dtype=bool)
         self.last_action = -1
         self.wall_bumps = 0
         self.revisit_steps = 0
@@ -44,6 +46,18 @@ class MazeEnvCore:
         self.truncated = False
         self.done = False
         self.path = [self.pos]
+
+    def remember(self, radius: int) -> None:
+        """Marca como conhecidas as células da janela atual (sem olhar o futuro)."""
+        r0, c0 = self.pos
+        size = self.grid.shape[0]
+        for i in range(2 * radius + 1):
+            for j in range(2 * radius + 1):
+                r, c = r0 - radius + i, c0 - radius + j
+                if 0 <= r < size and 0 <= c < size:
+                    self.seen[r, c] = True
+                    if self.grid[r, c] != 0:
+                        self.seen_wall[r, c] = True
 
     def valid_actions(self) -> np.ndarray:
         """Máscara booleana das ações cujo destino não é parede."""
