@@ -8,7 +8,8 @@ O projeto mede e registra; não promete que uma família vence. Qualquer
 afirmação em relatório ou pacote de posts precisa apontar para números
 gravados em uma run.
 
-A especificação completa está em `PROJETO.md`.
+A especificação completa está em `PROJETO.md`. O passo a passo de execução,
+com todos os comandos e variações, está em `COMO_RODAR.md`.
 
 ## Instalação
 
