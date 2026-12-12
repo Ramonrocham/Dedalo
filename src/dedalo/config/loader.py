@@ -92,18 +92,26 @@ def load_config(
         merged = deep_merge(merged, _read_yaml(extra))
     for assignment in overrides:
         apply_override(merged, assignment)
-
-    cfg = build(Config, merged, "config")
-    validate_config(cfg)
-    typed = {}
-    for name, raw in cfg.algo.items():
-        typed[name] = build(ALGO_SCHEMAS[name], raw, f"config.algo.{name}")
-    cfg.algo = typed
+    cfg = config_from_data(merged)
     if algo is not None and algo not in cfg.algo:
         raise ConfigError(
             f"Configuração de 'algo.{algo}' ausente. Verifique configs/{algo}.yaml."
         )
     return cfg
+
+
+def config_from_data(data: dict, source: str = "config") -> Config:
+    cfg = build(Config, data, source)
+    validate_config(cfg)
+    typed = {}
+    for name, raw in cfg.algo.items():
+        typed[name] = build(ALGO_SCHEMAS[name], raw, f"{source}.algo.{name}")
+    cfg.algo = typed
+    return cfg
+
+
+def load_saved_config(path: str | Path) -> Config:
+    return config_from_data(_read_yaml(Path(path)), "config")
 
 
 def to_dict(cfg: Config) -> dict:
