@@ -1,0 +1,14 @@
+# Requisitos do Dédalo.
+# Em CPU (alvo do projeto), instale o torch pelo índice oficial de CPU:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+numpy>=1.26
+torch>=2.2
+gymnasium>=1.0
+stable-baselines3>=2.3
+pygame>=2.5
+matplotlib>=3.8
+pyyaml>=6.0
+imageio>=2.34
+imageio-ffmpeg>=0.5  # opcional: necessário só para gravar mp4
+pytest>=8.0
+rich>=13.0

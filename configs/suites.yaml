@@ -1,0 +1,19 @@
+# Suites de avaliação. benchmark_v1 é versionado: nunca alterar depois de criado.
+suites:
+  val_v1:
+    sizes: [11, 21, 31]
+    presets: [medium, hard]
+    episodes: 20
+    seed_range: val
+  benchmark_v1:
+    sizes: [7, 11, 15, 21, 31, 41, 61]
+    presets: [easy, medium, hard]
+    episodes: 100
+    seed_range: bench
+    version: 1
+  stress_v1:
+    sizes: [81, 101]
+    presets: [hard]
+    episodes: 20
+    seed_range: bench
+    version: 1

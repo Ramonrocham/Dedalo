@@ -1,0 +1,16 @@
+algo:
+  dagger:
+    init_bc_mazes: 800
+    init_bc_epochs: 1
+    iterations: 15
+    episodes_per_iter: 300
+    beta0: 1.0
+    beta_decay: 0.5
+    epochs_per_iter: 3
+    buffer_max: 1500000
+    rollout_steps_factor: 6
+    batch_size: 512
+    lr: 0.001
+    weight_decay: 0.0001
+    augment: true
+    val_every_iteration: 1

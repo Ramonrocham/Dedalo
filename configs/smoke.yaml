@@ -1,0 +1,52 @@
+# Versão minúscula das configs para testes rápidos (make smoke).
+run:
+  tag: smoke
+
+maze:
+  train_sizes: [7, 9]
+  train_braid: [0.0, 0.3]
+  train_open_walls: [0.0]
+  presets:
+    easy: {algorithms: [dfs], braid: 0.6, open_walls: 0.15}
+    medium: {algorithms: [dfs], braid: 0.25, open_walls: 0.0}
+    hard: {algorithms: [dfs], braid: 0.0, open_walls: 0.0}
+
+env:
+  steps_factor: 4
+  min_steps: 40
+
+model:
+  preset: tiny
+
+curriculum:
+  enabled: false
+
+tracking:
+  checkpoints: 2
+  live_save_every_s: 1
+
+algo:
+  bc:
+    n_mazes: 40
+    epochs: 2
+    batch_size: 64
+  dagger:
+    init_bc_mazes: 20
+    init_bc_epochs: 1
+    iterations: 2
+    episodes_per_iter: 8
+    epochs_per_iter: 1
+    batch_size: 64
+  ppo:
+    total_timesteps: 2048
+    n_envs: 2
+    n_steps: 128
+    batch_size: 64
+    n_epochs: 2
+    log_every_steps: 512
+  evolution:
+    population: 8
+    generations: 3
+    mazes_per_eval: 4
+    workers: 1
+    val_every_generations: 2

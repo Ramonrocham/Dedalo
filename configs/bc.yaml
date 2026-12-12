@@ -1,0 +1,10 @@
+algo:
+  bc:
+    n_mazes: 8000
+    noise_eps: 0.1
+    augment: true
+    epochs: 10
+    batch_size: 512
+    lr: 0.001
+    weight_decay: 0.0001
+    val_every_epochs: 1
