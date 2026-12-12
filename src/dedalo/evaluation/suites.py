@@ -5,7 +5,8 @@ from pathlib import Path
 import yaml
 
 from dedalo.config.loader import configs_dir
-from dedalo.config.schema import Config, ConfigError, SuiteSpec, build
+from dedalo.config.schema import Config, ConfigError, SuiteSpec
+from dedalo.config.validation import build
 from dedalo.config.seeds import suite_seed
 from dedalo.maze.presets import make_preset_maze
 from dedalo.maze.spec import MazeSpec

@@ -105,3 +105,15 @@ def test_dagger_smoke(tmp_path):
     assert last["buffer_size"] > 0
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["env_steps_total"] > 0
+
+
+def test_dagger_allows_disabling_validation(tmp_path):
+    cfg, tracker, path = _make_tracker(tmp_path, "dagger", [
+        "algo.dagger.init_bc_mazes=2", "algo.dagger.init_bc_epochs=1",
+        "algo.dagger.iterations=1", "algo.dagger.episodes_per_iter=2",
+        "algo.dagger.epochs_per_iter=1", "algo.dagger.batch_size=8",
+        "algo.dagger.val_every_iteration=0", "maze.train_sizes=[7]",
+    ])
+    algo = create_algorithm("dagger", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    assert (path / "models" / "final.pt").is_file()

@@ -123,7 +123,8 @@ class DAgger(Algorithm):
                                       expert_queries_total=expert_queries,
                                       env_steps_total=env_steps)
             self.tracker.save_live(self.policy)
-            if iteration % cfg_algo.val_every_iteration == 0:
+            if (cfg_algo.val_every_iteration
+                    and iteration % cfg_algo.val_every_iteration == 0):
                 self.tracker.maybe_validate(self.policy, iteration, force=True)
             pct.maybe_save(self.policy, iteration)
             beta *= cfg_algo.beta_decay

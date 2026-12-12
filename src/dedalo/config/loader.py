@@ -12,9 +12,8 @@ from dedalo.config.schema import (
     ALGO_SCHEMAS,
     Config,
     ConfigError,
-    build,
-    validate_config,
 )
+from dedalo.config.validation import build, validate_config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
