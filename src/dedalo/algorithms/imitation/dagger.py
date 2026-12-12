@@ -1,0 +1,131 @@
+"""DAgger: iterativamente visitar estados da política e rotulá-los com o BFS."""
+
+import numpy as np
+
+from dedalo.algorithms.base import Algorithm
+from dedalo.algorithms.common import PercentCheckpoints
+from dedalo.algorithms.imitation.dataset import (
+    DemoChunk,
+    DemoDataset,
+    collect_expert_dataset,
+    quantize_observation,
+)
+from dedalo.algorithms.imitation.trainer import train_epochs
+from dedalo.env.core import MazeEnvCore, max_steps_for
+from dedalo.env.observation import build_observation
+from dedalo.maze.curriculum import MazeSampler
+from dedalo.maze.solver import bfs_distances, optimal_action
+
+
+def _empty_chunk(radius: int) -> DemoChunk:
+    side = 2 * radius + 1
+    return DemoChunk(np.zeros((0, 3, side, side), np.uint8),
+                     np.zeros((0, 7), np.float32), np.zeros(0, np.int64))
+
+
+def collect_rollouts(policy, specs, beta: float, cfg, rng,
+                     steps_factor: float):
+    """Episódios em lockstep misturando política e especialista."""
+    radius = cfg.env.window_radius
+    cores, dist_goals = [], []
+    for spec in specs:
+        dist_start = bfs_distances(spec.grid, spec.start)
+        optimal = int(dist_start[spec.goal])
+        cores.append(MazeEnvCore(spec.grid, spec.start, spec.goal,
+                                 max_steps_for(optimal, steps_factor,
+                                               cfg.env.min_steps)))
+        dist_goals.append(bfs_distances(spec.grid, spec.goal))
+    n = len(specs)
+    windows = [[] for _ in range(n)]
+    vecs = [[] for _ in range(n)]
+    labels = [[] for _ in range(n)]
+    successes = [False] * n
+    steps = [0] * n
+    active = list(range(n))
+    while active:
+        observations = [build_observation(cores[i], radius) for i in active]
+        batch = {"window": np.stack([o["window"] for o in observations]),
+                 "vec": np.stack([o["vec"] for o in observations])}
+        actions = np.asarray(policy.act(batch, deterministic=True)).reshape(-1)
+        for k, idx in enumerate(active):
+            obs = observations[k]
+            label = optimal_action(dist_goals[idx], cores[idx].pos, rng)
+            if label < 0:
+                continue
+            window, vec = quantize_observation(obs)
+            windows[idx].append(window)
+            vecs[idx].append(vec)
+            labels[idx].append(label)
+            action = label if rng.random() < beta else int(actions[k])
+            cores[idx].step(action)
+            steps[idx] += 1
+            if cores[idx].done:
+                successes[idx] = cores[idx].success
+        active = [i for i in active if not cores[i].done]
+    chunks = []
+    for i in range(n):
+        if labels[i]:
+            chunks.append(DemoChunk(np.stack(windows[i]), np.stack(vecs[i]),
+                                    np.asarray(labels[i], dtype=np.int64)))
+        else:
+            chunks.append(_empty_chunk(radius))
+    return chunks, successes, int(sum(steps))
+
+
+class DAgger(Algorithm):
+    name = "dagger"
+
+    def _train(self) -> None:
+        cfg_algo = self.cfg.algo["dagger"]
+        dataset = DemoDataset(self.cfg.env.window_radius)
+        if self.init_from is None:
+            dataset = collect_expert_dataset(
+                self.cfg, cfg_algo.init_bc_mazes, self.rng, 0.0, True,
+                self.tracker)
+            train_epochs(self.policy, dataset, cfg_algo.init_bc_epochs,
+                         cfg_algo.batch_size, cfg_algo.lr,
+                         cfg_algo.weight_decay, self.rng, self.cfg.run.device)
+            self.tracker.echo(f"BC inicial: {len(dataset)} amostras")
+        sampler = MazeSampler(
+            self.cfg, self.rng,
+            on_advance=lambda stage: self.tracker.event(
+                "curriculum_advance", stage=stage))
+        beta = cfg_algo.beta0
+        expert_queries = 0
+        env_steps = 0
+        pct = PercentCheckpoints(self.tracker, cfg_algo.iterations)
+        pct.maybe_save(self.policy, 0)
+        for iteration in range(1, cfg_algo.iterations + 1):
+            specs = [sampler.sample() for _ in range(cfg_algo.episodes_per_iter)]
+            chunks, successes, steps = collect_rollouts(
+                self.policy, specs, beta, self.cfg, self.rng,
+                cfg_algo.rollout_steps_factor)
+            for chunk in chunks:
+                dataset.add_chunk(chunk)
+            dataset.truncate(cfg_algo.buffer_max)
+            expert_queries += sum(len(c.labels) for c in chunks)
+            env_steps += steps
+            for success in successes:
+                sampler.record_success(success)
+            history = []
+            train_epochs(self.policy, dataset, cfg_algo.epochs_per_iter,
+                         cfg_algo.batch_size, cfg_algo.lr,
+                         cfg_algo.weight_decay, self.rng, self.cfg.run.device,
+                         on_epoch=lambda _e, stats: history.append(stats))
+            loss = float(np.mean([h["loss"] for h in history]))
+            acc = float(np.mean([h["action_acc"] for h in history]))
+            rollout_success = float(np.mean(successes))
+            self.tracker.log("train", iteration, iteration=iteration, beta=beta,
+                             rollout_success=rollout_success,
+                             buffer_size=len(dataset), loss=loss,
+                             action_acc=acc, expert_queries=expert_queries)
+            self.tracker.set_manifest(samples_total=len(dataset),
+                                      expert_queries_total=expert_queries,
+                                      env_steps_total=env_steps)
+            self.tracker.save_live(self.policy)
+            if iteration % cfg_algo.val_every_iteration == 0:
+                self.tracker.maybe_validate(self.policy, iteration, force=True)
+            pct.maybe_save(self.policy, iteration)
+            beta *= cfg_algo.beta_decay
+        self.dataset = dataset
+        self.tracker.save_checkpoint(self.policy, "final")

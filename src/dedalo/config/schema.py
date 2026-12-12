@@ -119,6 +119,7 @@ class DaggerConfig:
     beta_decay: float = 0.5
     epochs_per_iter: int = 3
     buffer_max: int = 1_500_000
+    rollout_steps_factor: float = 6.0
     batch_size: int = 512
     lr: float = 1e-3
     weight_decay: float = 1e-4

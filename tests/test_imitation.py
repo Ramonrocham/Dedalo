@@ -1,0 +1,107 @@
+import json
+
+import numpy as np
+
+from dedalo.algorithms.imitation.dataset import (
+    DemoChunk,
+    DemoDataset,
+    collect_expert_maze,
+    quantize_observation,
+)
+from dedalo.algorithms.registry import create_algorithm
+from dedalo.config.loader import load_config
+from dedalo.env.core import MazeEnvCore
+from dedalo.env.observation import build_observation
+from dedalo.maze.presets import make_preset_maze
+from dedalo.tracking.run_dir import create_run_dir
+from dedalo.tracking.tracker import Tracker
+
+
+def _make_tracker(tmp_path, algo, overrides):
+    cfg = load_config(algo, "smoke.yaml", overrides=overrides)
+    root = tmp_path / "runs"
+    run_id, path = create_run_dir(root, algo, cfg.run.tag)
+    tracker = Tracker(cfg, run_id, path, root, algo=algo)
+    return cfg, tracker, path
+
+
+def test_dataset_augmentation_and_batches():
+    cfg = load_config()
+    spec = make_preset_maze(cfg, 9, "hard", seed=1)
+    rng = np.random.default_rng(0)
+    chunk_no = collect_expert_maze(spec, cfg, rng, 0.0, augment=False)
+    rng = np.random.default_rng(0)
+    chunk_aug = collect_expert_maze(spec, cfg, rng, 0.0, augment=True)
+    assert len(chunk_aug.labels) == 8 * len(chunk_no.labels)
+    assert chunk_aug.windows.dtype == np.uint8
+    assert chunk_aug.windows.max() <= 4
+
+    dataset = DemoDataset(cfg.env.window_radius)
+    dataset.add_chunk(chunk_aug)
+    assert len(dataset) == len(chunk_aug.labels)
+    obs, labels = dataset.sample_batch(32, np.random.default_rng(1))
+    assert obs["window"].shape == (32, 3, 7, 7)
+    assert obs["window"].dtype == np.float32
+    assert obs["vec"].shape == (32, 7)
+    assert labels.shape == (32,)
+    assert 0.0 <= obs["window"][:, 1].max() <= 1.0
+
+    dataset.truncate(100)
+    assert len(dataset) == 100
+    dataset.truncate(0)
+    assert len(dataset) == 0
+
+
+def test_quantize_observation_roundtrip():
+    grid = np.ones((7, 7), dtype=np.int8)
+    grid[1:6, 1:6] = 0
+    core = MazeEnvCore(grid, (1, 1), (5, 5), 100)
+    obs = build_observation(core, 3)
+    window, vec = quantize_observation(obs)
+    assert window.dtype == np.uint8
+    assert window[0, 3, 3] == 0  # centro livre
+    assert vec.shape == (7,)
+
+
+def test_bc_smoke(tmp_path):
+    cfg, tracker, path = _make_tracker(tmp_path, "bc", [
+        "algo.bc.n_mazes=6", "algo.bc.epochs=1", "algo.bc.batch_size=16",
+        "maze.train_sizes=[7, 9]", "algo.bc.augment=true",
+    ])
+    algo = create_algorithm("bc", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    tracker.finish("completed")
+    assert (path / "models" / "final.pt").is_file()
+    assert (path / "models" / "ckpt_p000.pt").is_file()
+    records = [json.loads(line) for line in
+               (path / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
+    train_rows = [r for r in records if r["kind"] == "train"]
+    assert len(train_rows) == 1
+    assert {"epoch", "loss", "action_acc", "samples_seen"} <= set(train_rows[0])
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["n_params"] > 0
+    assert manifest["samples_total"] == manifest["expert_queries_total"]
+
+
+def test_dagger_smoke(tmp_path):
+    cfg, tracker, path = _make_tracker(tmp_path, "dagger", [
+        "algo.dagger.init_bc_mazes=3", "algo.dagger.init_bc_epochs=1",
+        "algo.dagger.iterations=2", "algo.dagger.episodes_per_iter=3",
+        "algo.dagger.epochs_per_iter=1", "algo.dagger.batch_size=16",
+        "maze.train_sizes=[7, 9]",
+    ])
+    algo = create_algorithm("dagger", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    tracker.finish("completed")
+    assert (path / "models" / "final.pt").is_file()
+    records = [json.loads(line) for line in
+               (path / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
+    train_rows = [r for r in records if r["kind"] == "train"]
+    assert len(train_rows) == 2
+    last = train_rows[-1]
+    assert {"iteration", "beta", "rollout_success", "buffer_size", "loss",
+            "action_acc", "expert_queries"} <= set(last)
+    assert last["expert_queries"] > 0
+    assert last["buffer_size"] > 0
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["env_steps_total"] > 0
