@@ -9,3 +9,5 @@ build/
 dist/
 .mypy_cache/
 .ruff_cache/
+DECISIONS.md
+PROJETO.md
