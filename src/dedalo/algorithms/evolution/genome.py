@@ -1,0 +1,30 @@
+"""PolicyNet <-> vetor plano de pesos."""
+
+import numpy as np
+import torch
+from torch.nn.utils import parameters_to_vector, vector_to_parameters
+
+from dedalo.models.policy_net import PolicyNet
+
+
+def to_genome(policy: PolicyNet) -> np.ndarray:
+    vector = parameters_to_vector(policy.parameters()).detach().cpu()
+    return vector.numpy().astype(np.float32)
+
+
+def set_genome(policy: PolicyNet, genome: np.ndarray) -> PolicyNet:
+    tensor = torch.from_numpy(np.asarray(genome, dtype=np.float32))
+    vector_to_parameters(tensor, policy.parameters())
+    return policy
+
+
+def from_genome(genome: np.ndarray, preset: str, window_radius: int,
+                with_value: bool = False) -> PolicyNet:
+    policy = PolicyNet(preset, window_radius, with_value=with_value)
+    set_genome(policy, genome)
+    policy.eval()
+    return policy
+
+
+def genome_size(preset: str, window_radius: int, with_value: bool = False) -> int:
+    return PolicyNet(preset, window_radius, with_value=with_value).n_params()

@@ -56,9 +56,9 @@ class MazeSampler:
     def sample(self) -> MazeSpec:
         return sample_training_maze(self.cfg, self.rng, self.stage)
 
-    def record_success(self, success: bool) -> bool:
+    def record_success(self, success: float) -> bool:
         """Registra desfecho; retorna True se o currículo avançou agora."""
-        self._recent.append(bool(success))
+        self._recent.append(float(success))
         if not self.cfg.curriculum.enabled:
             return False
         if len(self._recent) < self.window or self.stage >= max_stage(self.cfg):
