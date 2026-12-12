@@ -13,6 +13,7 @@ from dedalo.tracking.tracker import Tracker
 from dedalo.viz.record_command import record_command
 from dedalo.viz.recorder import render_episode, write_animation
 from dedalo.viz.timeline import render_timeline, write_timeline
+from dedalo.viz.live_view import demo_sizes, latest_validation, read_metrics
 
 
 def test_render_episode_and_gif(tmp_path):
@@ -49,3 +50,20 @@ def test_record_command_quick(tmp_path, monkeypatch):
     assert record_command(run_id, quick=True) == 0
     assert (path / "replays" / "solve_easy_small.gif").is_file()
     assert (path / "replays" / "solve_hard_train_size.gif").is_file()
+
+
+def test_live_view_helpers(tmp_path):
+    metrics = tmp_path / "metrics.jsonl"
+    metrics.write_text(
+        '{"kind": "train", "train_success": 0.2}\n'
+        '{"kind": "val", "val_success_by_size": {"11": 0.5}}\n'
+        '{"kind": "train", "train_success": 0.7}\n',
+        encoding="utf-8")
+    records = read_metrics(metrics)
+    assert len(records) == 3 and records[-1]["train_success"] == 0.7
+    assert latest_validation(records)["val_success_by_size"] == {"11": 0.5}
+    assert read_metrics(tmp_path / "missing.jsonl") == []
+    cfg = load_config()
+    train_size, unseen = demo_sizes(cfg)
+    assert train_size == max(cfg.maze.train_sizes)
+    assert unseen > train_size and unseen % 2 == 1
