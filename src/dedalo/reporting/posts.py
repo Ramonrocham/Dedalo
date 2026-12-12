@@ -29,7 +29,7 @@ def posts_command(runs: list[str], out: str | None = None) -> int:
     summaries = load_summaries(runs, root)
     payload = compare_payload(summaries)
     out_dir = Path(out) if out else Path.cwd() / "posts" / "pacote"
-    write_comparison(payload, out_dir)
+    write_comparison(payload, out_dir, root)
     (out_dir / "facts.md").write_text(facts_markdown(payload, root),
                                       encoding="utf-8")
     configs_dir = out_dir / "configs"

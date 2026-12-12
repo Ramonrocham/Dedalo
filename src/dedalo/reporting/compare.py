@@ -78,7 +78,7 @@ def comparison_markdown(payload: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_comparison(payload: dict, out_dir: Path) -> None:
+def write_comparison(payload: dict, out_dir: Path, root: Path | None = None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "comparison.json").write_text(
         json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -96,6 +96,36 @@ def write_comparison(payload: dict, out_dir: Path) -> None:
         plots.plot_failures(run.get("failures", {}),
                             plot_dir / f"failures_{run['algo']}.png",
                             run["algo"])
+    if root is not None:
+        write_side_by_side(runs, root, out_dir / "side_by_side.gif")
+
+
+def write_side_by_side(runs: list[dict], root: Path, gif_path: Path) -> Path | None:
+    """GIF com as políticas das runs resolvendo o mesmo labirinto, lado a lado."""
+    try:
+        from dedalo.config.loader import load_saved_config
+        from dedalo.evaluation.evaluator import best_checkpoint
+        from dedalo.maze.presets import make_preset_maze
+        from dedalo.models.checkpoint import load_checkpoint
+        from dedalo.viz.timeline import render_timeline, write_timeline
+    except ImportError:
+        return None
+    run_paths = [Path(root) / run["run_id"] for run in runs]
+    try:
+        policies = [load_checkpoint(best_checkpoint(path))[0] for path in run_paths]
+        cfg = load_saved_config(run_paths[0] / "config.yaml")
+    except (FileNotFoundError, RuntimeError, ValueError, OSError):
+        return None
+    size = max(7, max(cfg.maze.train_sizes))
+    if size % 2 == 0:
+        size += 1
+    spec = make_preset_maze(cfg, size, "hard", 501)
+    frame_w = max(150, min(320, 1100 // max(len(policies), 1)))
+    labels = [run.get("algo", "?") for run in runs]
+    frames = render_timeline(spec, policies, cfg, labels, cfg.viz.theme,
+                             frame_w, 300, max_frames=120)
+    write_timeline(frames, gif_path, gif_path.with_suffix(".png"))
+    return gif_path
 
 
 def compare_command(runs: list[str], out: str | None = None) -> int:
@@ -103,6 +133,6 @@ def compare_command(runs: list[str], out: str | None = None) -> int:
     summaries = load_summaries(runs, root)
     payload = compare_payload(summaries)
     out_dir = Path(out) if out else Path.cwd() / "posts" / "comparison"
-    write_comparison(payload, out_dir)
+    write_comparison(payload, out_dir, root)
     print(f"Comparação gerada em {out_dir}")
     return 0

@@ -67,3 +67,21 @@ def test_live_view_helpers(tmp_path):
     train_size, unseen = demo_sizes(cfg)
     assert train_size == max(cfg.maze.train_sizes)
     assert unseen > train_size and unseen % 2 == 1
+
+
+def test_compare_side_by_side_uses_same_maze(tmp_path):
+    from dedalo.reporting.compare import write_side_by_side
+    from dedalo.tracking.run_dir import create_run_dir
+    from dedalo.tracking.tracker import Tracker
+
+    cfg = load_config("bc", "smoke.yaml", overrides=["run.tag=cmp"])
+    root = tmp_path / "runs"
+    runs = []
+    for algo in ("bc", "dagger"):
+        run_id, path = create_run_dir(root, algo, "cmp")
+        tracker = Tracker(cfg, run_id, path, root, algo=algo)
+        tracker.save_checkpoint(PolicyNet(cfg.model.preset), "best")
+        runs.append({"run_id": run_id, "algo": algo})
+    gif = write_side_by_side(runs, root, tmp_path / "side_by_side.gif")
+    assert gif is not None and gif.is_file() and gif.stat().st_size > 0
+    assert (tmp_path / "side_by_side.png").is_file()
