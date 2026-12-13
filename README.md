@@ -45,7 +45,8 @@ python -m dedalo --help
 
 | Comando | Exemplo | O que faz |
 |---|---|---|
-| `train` | `python -m dedalo train --algo ppo --tag shaping` | Treina, avalia no benchmark e gera relatório/replays. Use `--no-post` para parar após o treino. |
+| `train` | `python -m dedalo train --algo ppo --config v2.yaml --tag shaping` | Treina, avalia no benchmark e gera relatório/replays. Use `--no-post` para parar após o treino. |
+| `train --seeds` | `python -m dedalo train --algo bc --seeds 0 1 2` | Cria uma run por seed para medir variância e intervalos de confiança. |
 | `train --watch` | `python -m dedalo train --algo bc --watch` | Abre a janela ao vivo em outro processo. |
 | `watch-train` | `python -m dedalo watch-train 003_ppo_shaping` | Reabre a janela ao vivo de uma run. |
 | `watch` | `python -m dedalo watch 003_ppo --size 21 --preset hard` | Mostra o agente jogando. Teclas: espaço pausa, setas mudam a velocidade, `N` novo labirinto, `V` janela de visão, `T` tema, `R` reinicia, `ESC` sai. |
@@ -71,14 +72,21 @@ configs/default.yaml
 Exemplos:
 
 ```bash
-python -m dedalo train --algo ppo --set algo.ppo.total_timesteps=500000
+python -m dedalo train --algo ppo --config v2.yaml --set algo.ppo.total_timesteps=500000
 python -m dedalo train --algo bc --set env.shaping.mode=none --tag sem_shaping
 python -m dedalo train --algo evolution --set algo.evolution.population=32
+python -m dedalo train --algo ppo --seeds 0 1 2 --set train.time_budget_s=900
 ```
+
+`configs/v2.yaml` liga a observação com memória (`obs.version: 2`), a máscara
+de ações, a avaliação nos modos determinístico e amostrado e os ajustes novos
+de BC/DAgger/PPO/evolução. As ablações ficam em `configs/abl_no_memory.yaml`,
+`abl_no_mask.yaml`, `abl_no_shaping.yaml` e `abl_no_novelty.yaml`.
 
 A config resolvida é copiada para a pasta da run. Os tamanhos de treino vêm de
 `maze.train_sizes`; os presets `easy`/`medium`/`hard` são usados na avaliação e
-na visualização.
+na visualização. `train.time_budget_s` interrompe o treino pelo tempo e registra
+`stop_reason: time_budget` no manifest.
 
 `--resume RUN` e `--init-from RUN` carregam os pesos do checkpoint indicado
 (`best`, `final` ou `live`) em uma run nova. O estado do otimizador não é
@@ -104,7 +112,8 @@ runs/003_ppo_shaping/
 │   ├── validation.jsonl
 │   ├── final_episodes.csv
 │   ├── final_by_cell.csv
-│   └── final_summary.json
+│   ├── final_summary.json
+│   └── meta.json          # identidade da política avaliada
 ├── plots/
 ├── replays/
 ├── summary.md
@@ -113,7 +122,9 @@ runs/003_ppo_shaping/
 
 O checkpoint é autocontido: carregar `models/final.pt` não exige a config
 original. A observação é sempre local (janela 7x7 + vetor de direção/distância
-e última ação), sem coordenadas absolutas nem informação de BFS.
+e última ação), sem coordenadas absolutas nem informação de BFS. Na versão v2,
+entra também a memória comprimida de células vistas/visitas, sempre derivada do
+que o agente já observou.
 
 ## Testes e smoke
 
@@ -134,10 +145,14 @@ alvos da seção 17 (bc < 10 min, dagger < 25 min, ppo < 45 min, evolution <
 
 | algoritmo | treino padrão | tempo aproximado |
 |---|---|---|
-| bc | 5000 labirintos, 8 épocas | ~9 min (estimado) |
+| bc | 5000 labirintos, até 20 épocas com early stopping | ~9 min (estimado) |
 | dagger | 800 labirintos iniciais, 15 iterações | ~14 min |
-| ppo | 1.000.000 passos | ~17 min |
-| evolution | população 64, 100 gerações | ~17 min |
+| ppo | 1.000.000 passos, entropia agendada | ~17 min |
+| evolution | população 64, 100 gerações (GA ou ES) | ~17 min |
+
+Os tempos acima foram medidos na configuração v1; a v2 (memória e máscara)
+adiciona custo por passo. Use `train.time_budget_s` para comparar orçamentos
+iguais em vez de depender desses valores.
 
 Os tempos incluem avaliação final, relatório e replays. O BC foi medido com
 6000 labirintos (13 min); com 5000 e o renderizador com cache, a estimativa é

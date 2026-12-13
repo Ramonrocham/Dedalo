@@ -58,6 +58,12 @@ def build_summary(run_path: Path) -> dict:
     cells = eval_summary.get("cells", [])
     generalization = eval_summary.get("generalization", {})
     failures = eval_summary.get("failures", {})
+    modes = eval_summary.get("modes", {})
+    success_overall = (modes.get("deterministic") or {}).get("success_overall")
+    if success_overall is None and cells:
+        total = sum(cell.get("n", 0) for cell in cells)
+        success_overall = (sum(cell["success"] * cell.get("n", 0)
+                               for cell in cells) / total) if total else None
     algo_cfg = asdict(cfg.algo[algo]) if algo in cfg.algo else {}
     cost = {
         "duration_s": manifest.get("duration_s") or 0.0,
@@ -88,7 +94,8 @@ def build_summary(run_path: Path) -> dict:
         "benchmark": {"suite": eval_summary.get("suite"),
                       "benchmark_version": eval_summary.get("benchmark_version"),
                       "cells": cells,
-                      "modes": eval_summary.get("modes", {})},
+                      "success_overall": success_overall,
+                      "modes": modes},
         "identity": eval_summary.get("identity", {}),
         "generalization": generalization,
         "failures": failures,

@@ -8,11 +8,14 @@ def add_parser(sub) -> None:
     p = sub.add_parser(NAME, help=HELP, description=HELP)
     p.add_argument("--algo", required=True, choices=["bc", "dagger", "ppo", "evolution"],
                    help="algoritmo de treino")
-    p.add_argument("--config", help="YAML extra mesclado sobre a config do algoritmo")
+    p.add_argument("--config", action="append",
+                   help="YAML extra mesclado sobre a config do algoritmo (pode repetir)")
     p.add_argument("--set", dest="overrides", action="append", default=[],
                    metavar="CHAVE=VALOR", help="sobrescreve um valor da config")
     p.add_argument("--tag", help="rótulo livre incluído no nome da run")
     p.add_argument("--seed", type=int, help="seed do treino")
+    p.add_argument("--seeds", type=int, nargs="+",
+                   help="treina uma run para cada seed (ex.: --seeds 0 1 2)")
     p.add_argument("--watch", action="store_true", help="abre a janela ao vivo")
     p.add_argument("--resume", metavar="RUN", help="retoma o treino de uma run existente")
     p.add_argument("--init-from", metavar="RUN", dest="init_from",

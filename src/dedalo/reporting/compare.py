@@ -1,6 +1,9 @@
 """Comparação de runs avaliadas no mesmo benchmark."""
 
 import json
+import math
+import re
+import statistics
 from pathlib import Path
 
 from dedalo.reporting import plots
@@ -25,6 +28,67 @@ def _check_versions(summaries: list[dict]) -> int:
     return int(next(iter(versions)))
 
 
+def _base_tag(tag: str) -> str:
+    return re.sub(r"_s\d+$", "", tag or "")
+
+
+def _success(run: dict) -> float | None:
+    value = run["benchmark"].get("success_overall")
+    if value is None:
+        mode = run["benchmark"].get("modes", {}).get("deterministic", {})
+        value = mode.get("success_overall")
+    return None if value is None else float(value)
+
+
+def aggregate_runs(runs: list[dict]) -> dict:
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for run in runs:
+        value = _success(run)
+        if value is None:
+            continue
+        key = (run["algo"], _base_tag(run["tag"]))
+        groups.setdefault(key, []).append(
+            {"run_id": run["run_id"], "seed": run["identity"].get("seed"),
+             "success": value})
+    summaries = []
+    for (algo, tag), entries in sorted(groups.items()):
+        values = [entry["success"] for entry in entries]
+        n = len(values)
+        mean = statistics.fmean(values)
+        std = statistics.stdev(values) if n > 1 else 0.0
+        half = 1.96 * std / math.sqrt(n) if n > 1 else 0.0
+        summaries.append({
+            "algo": algo,
+            "tag": tag,
+            "n": n,
+            "mean": mean,
+            "std": std,
+            "ci_low": max(0.0, mean - half),
+            "ci_high": min(1.0, mean + half),
+            "seeds": [entry["seed"] for entry in entries],
+            "run_ids": [entry["run_id"] for entry in entries],
+        })
+    comparisons = []
+    for index, first in enumerate(summaries):
+        for second in summaries[index + 1:]:
+            diff = first["mean"] - second["mean"]
+            variance = ((first["std"] ** 2) / first["n"]
+                        + (second["std"] ** 2) / second["n"])
+            half = 1.96 * math.sqrt(variance)
+            low, high = diff - half, diff + half
+            inconclusive = (first["n"] < 2 or second["n"] < 2
+                            or low <= 0.0 <= high)
+            comparisons.append({
+                "a": f"{first['algo']}/{first['tag']}",
+                "b": f"{second['algo']}/{second['tag']}",
+                "diff": diff,
+                "ci_low": low,
+                "ci_high": high,
+                "inconclusive": bool(inconclusive),
+            })
+    return {"groups": summaries, "comparisons": comparisons}
+
+
 def compare_payload(summaries: list[dict]) -> dict:
     version = _check_versions(summaries)
     runs = []
@@ -42,7 +106,8 @@ def compare_payload(summaries: list[dict]) -> dict:
             "identity": summary.get("identity", {}),
         })
     return {"benchmark_version": version,
-            "suite": summaries[0]["benchmark"].get("suite"), "runs": runs}
+            "suite": summaries[0]["benchmark"].get("suite"), "runs": runs,
+            "aggregates": aggregate_runs(runs)}
 
 
 def comparison_markdown(payload: dict) -> str:
@@ -77,6 +142,29 @@ def comparison_markdown(payload: dict) -> str:
             lines.append(f"| {run['run_id']} | {mode} | "
                          f"{data.get('n_episodes', 0)} | "
                          f"{_pct(data.get('success_overall'))} |")
+    aggregates = payload.get("aggregates", {})
+    groups = aggregates.get("groups", [])
+    if groups:
+        lines += ["", "## Agregado por grupo", "",
+                  "| grupo | n | sucesso médio | desvio | IC95% |",
+                  "|---|---:|---:|---:|---|"]
+        for group in groups:
+            lines.append(
+                f"| {group['algo']}/{group['tag']} | {group['n']} | "
+                f"{_pct(group['mean'])} | {group['std'] * 100:.1f} p.p. | "
+                f"[{group['ci_low'] * 100:.1f}, {group['ci_high'] * 100:.1f}] |")
+    comparisons = aggregates.get("comparisons", [])
+    if comparisons:
+        lines += ["", "## Comparações entre grupos", "",
+                  "| A | B | diferença | IC95% | status |",
+                  "|---|---|---:|---|---|"]
+        for item in comparisons:
+            status = "inconclusivo" if item["inconclusive"] else "conclusivo"
+            lines.append(
+                f"| {item['a']} | {item['b']} | "
+                f"{item['diff'] * 100:+.1f} p.p. | "
+                f"[{item['ci_low'] * 100:+.1f}, {item['ci_high'] * 100:+.1f}] | "
+                f"{status} |")
     lines += ["", "## Falhas", ""]
     for run in payload["runs"]:
         failures = run.get("failures") or {}

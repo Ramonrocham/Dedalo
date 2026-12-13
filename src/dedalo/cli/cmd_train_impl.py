@@ -1,5 +1,6 @@
 """Implementação de `train`: cria a run, treina, avalia e gera relatórios."""
 
+import copy
 import os
 import subprocess
 import sys
@@ -55,15 +56,8 @@ def _report_and_record(run_id: str) -> None:
     report_command(run_id)
 
 
-def train_command(args) -> int:
-    cfg = load_config(args.algo, args.config, args.overrides)
-    if args.seed is not None:
-        cfg.run.seed = int(args.seed)
-    if args.tag is not None:
-        cfg.run.tag = args.tag
-    root = Path.cwd() / "runs"
+def _train_one(cfg, args, root: Path, init_from: str | None) -> Path:
     parent = args.resume or args.init_from
-    init_from = _init_path(parent, root)
     run_id, run_path = create_run_dir(root, args.algo, cfg.run.tag)
     validation = make_validation_fn(cfg, cfg.validation.suite,
                                     run_path / "eval" / "validation.jsonl")
@@ -107,4 +101,30 @@ def train_command(args) -> int:
             update_manifest(tracker.manifest_path, status="failed")
             raise
     print(f"Run concluída: {run_path}")
+    return run_path
+
+
+def _seed_list(args, cfg) -> list[int]:
+    seeds = getattr(args, "seeds", None)
+    if seeds:
+        if args.seed is not None:
+            raise ValueError("Use --seed ou --seeds, não os dois.")
+        return [int(seed) for seed in seeds]
+    return [int(args.seed) if args.seed is not None else int(cfg.run.seed)]
+
+
+def train_command(args) -> int:
+    cfg = load_config(args.algo, args.config, args.overrides)
+    if args.tag is not None:
+        cfg.run.tag = args.tag
+    root = Path.cwd() / "runs"
+    init_from = _init_path(args.resume or args.init_from, root)
+    seeds = _seed_list(args, cfg)
+    for seed in seeds:
+        seed_cfg = copy.deepcopy(cfg)
+        seed_cfg.run.seed = seed
+        if len(seeds) > 1:
+            suffix = f"{cfg.run.tag or 'seed'}_s{seed}"
+            seed_cfg.run.tag = suffix
+        _train_one(seed_cfg, args, root, init_from)
     return 0

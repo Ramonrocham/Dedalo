@@ -98,3 +98,24 @@ def test_compare_and_posts_require_same_benchmark(tmp_path, monkeypatch):
     assert (out / "configs" / f"{first}.yaml").is_file()
     assert (out / "summaries" / f"{second}.json").is_file()
     assert (out / "media" / f"{first}_solve_easy_small.gif").is_file()
+
+
+def test_compare_aggregates_seeds_and_flags_inconclusive(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.chdir(tmp_path)
+    first, _ = _make_run(tmp_path, "bc", "exp_s0", 0.8, 21)
+    second, _ = _make_run(tmp_path, "bc", "exp_s1", 0.9, 21)
+    third, _ = _make_run(tmp_path, "dagger", "exp_s0", 0.5, 21)
+    out = tmp_path / "agg"
+    assert compare_command([first, second, third], str(out)) == 0
+    payload = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
+    groups = {(group["algo"], group["tag"]): group
+              for group in payload["aggregates"]["groups"]}
+    assert groups[("bc", "exp")]["n"] == 2
+    assert groups[("bc", "exp")]["mean"] == pytest.approx(0.85)
+    assert groups[("dagger", "exp")]["n"] == 1
+    assert any(item["inconclusive"]
+               for item in payload["aggregates"]["comparisons"])
+    text = (out / "comparison.md").read_text(encoding="utf-8")
+    assert "inconclusivo" in text and "Agregado por grupo" in text

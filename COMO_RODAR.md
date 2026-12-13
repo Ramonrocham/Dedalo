@@ -93,8 +93,8 @@ O nome completo da run é o que você usa em `watch`, `eval`, `record`, `report`
 |---|---|---|
 | `bc` | Behavior Cloning: imita o especialista BFS. | ~9 min (estimado) |
 | `dagger` | DAgger: imitação com correções do especialista. | ~14 min |
-| `ppo` | Aprendizado por reforço com Stable-Baselines3. | ~17 min |
-| `evolution` | Neuroevolução: algoritmo genético sobre os pesos. | ~17 min |
+| `ppo` | Aprendizado por reforço com Stable-Baselines3 (máscara e entropia agendada). | ~17 min |
+| `evolution` | Neuroevolução: GA ou ES sobre os pesos, com cobertura no fitness. | ~17 min |
 
 Os tempos incluem avaliação final, relatório e replays. Para treinar sem essa
 etapa final, use `--no-post`; para um teste muito rápido, use
@@ -109,6 +109,7 @@ etapa final, use `--no-post`; para um teste muito rápido, use
 | `--set CHAVE=VALOR` | Sobrescreve um valor da config. Pode repetir. | `--set algo.ppo.total_timesteps=200000` |
 | `--tag` | Rótulo livre que entra no nome da run. | `--tag teste` |
 | `--seed` | Seed do treino. | `--seed 42` |
+| `--seeds` | Treina uma run por seed (não combine com `--seed`). | `--seeds 0 1 2` |
 | `--watch` | Abre a janela ao vivo em um processo separado. | `--watch` |
 | `--resume RUN` | Carrega os pesos da run indicada e continua o treino. | `--resume 000_bc_full` |
 | `--init-from RUN` | Inicializa os pesos com os da run indicada (registra a run mãe). | `--init-from 000_bc_full` |
@@ -120,6 +121,31 @@ persistido. A diferença é semântica: `--init-from` deixa explícito que é um
 inicialização; `--resume` indica continuidade. Veja `DECISIONS.md`.
 
 ### 3.4. Variações úteis
+
+Treino com a configuração v2 (memória, máscara, avaliação dual e ajustes novos):
+
+```powershell
+.\.venv\Scripts\python.exe -m dedalo train --algo ppo --config v2.yaml --tag ppo_v2
+```
+
+Três seeds para medir variância (cada run recebe o sufixo `_s<seed>`):
+
+```powershell
+.\.venv\Scripts\python.exe -m dedalo train --algo bc --config v2.yaml --seeds 0 1 2 --tag bc_v2
+```
+
+Orçamento por tempo, útil para comparar algoritmos com o mesmo custo:
+
+```powershell
+.\.venv\Scripts\python.exe -m dedalo train --algo ppo --config v2.yaml --set train.time_budget_s=900 --tag ppo_15min
+```
+
+Ablações (memória, máscara, shaping e novidade):
+
+```powershell
+.\.venv\Scripts\python.exe -m dedalo train --algo ppo --config v2.yaml --config abl_no_memory.yaml --tag sem_memoria
+.\.venv\Scripts\python.exe -m dedalo train --algo ppo --config v2.yaml --config abl_no_mask.yaml --tag sem_mascara
+```
 
 Treino completo de PPO com outra seed:
 
@@ -290,7 +316,9 @@ Teclas no `watch`:
 ```
 
 Roda o benchmark completo (100 episódios por célula, 2100 no total) e grava em
-`runs/000_bc_full/eval/`.
+`runs/000_bc_full/eval/`. A avaliação roda nos modos `deterministic` e
+`sampled` (configuráveis em `evaluation.modes`) e grava também `eval/meta.json`
+com a identidade da política.
 
 | Flag | O que faz | Exemplo |
 |---|---|---|
@@ -369,7 +397,9 @@ Gera:
 | `--out` | Diretório de saída (padrão: `posts/comparison`). | `--out posts/comparison` |
 
 As runs precisam ter sido avaliadas na **mesma versão do benchmark**; caso
-contrário o comando recusa a comparação.
+contrário o comando recusa a comparação. Quando as runs vierem de `--seeds`,
+o `comparison.md` agrega média, desvio e IC95% por grupo e marca diferenças como
+`inconclusivo` quando os intervalos se sobrepõem ou há menos de duas seeds.
 
 ---
 
@@ -441,6 +471,7 @@ runs/000_bc_full/
     final_summary.json
     final_by_cell.csv
     final_episodes.csv
+    meta.json            # identidade da política avaliada
   plots/
   replays/
 ```
@@ -458,15 +489,17 @@ Medidos em CPU de 16 threads, incluindo avaliação, relatório e replays:
 
 | Algoritmo | Configuração padrão | Tempo aproximado |
 |---|---|---|
-| `bc` | 5000 labirintos, 8 épocas | ~9 min (estimado) |
+| `bc` | 5000 labirintos, até 20 épocas com early stopping | ~9 min (estimado) |
 | `dagger` | 800 labirintos iniciais, 15 iterações | ~14 min |
-| `ppo` | 1.000.000 passos | ~17 min |
-| `evolution` | população 64, 100 gerações | ~17 min |
+| `ppo` | 1.000.000 passos, entropia agendada | ~17 min |
+| `evolution` | população 64, 100 gerações (GA ou ES) | ~17 min |
 
-A evolução é o método mais fraco nesse orçamento de 100 gerações (5,7% de
-sucesso no benchmark completo). Para melhorar, aumente
-`algo.evolution.generations` no YAML ou via `--set`. As 300 gerações do
-esqueleto original custariam cerca de 33 min só de treino.
+Esses tempos são da configuração v1; a v2 (memória e máscara) custa mais por
+passo. Para comparar com orçamento igual, use `train.time_budget_s` e registre
+o `stop_reason` no manifest. A evolução é o método mais fraco nesse orçamento
+de 100 gerações (5,7% de sucesso no benchmark completo); aumentar
+`algo.evolution.generations` ou ligar `relative_sigma`/`halving` no
+`v2.yaml` são os caminhos para melhorar.
 
 ---
 
@@ -544,6 +577,9 @@ powercfg /change hibernate-timeout-ac 60
 
 # treino padrão (com avaliação, relatório e replays)
 .\.venv\Scripts\python.exe -m dedalo train --algo bc --tag meu_bc
+
+# treino v2 com três seeds e orçamento de 15 minutos por run
+.\.venv\Scripts\python.exe -m dedalo train --algo ppo --config v2.yaml --seeds 0 1 2 --set train.time_budget_s=900 --tag ppo_v2
 
 # treino com janela ao vivo
 .\.venv\Scripts\python.exe -m dedalo train --algo ppo --watch
