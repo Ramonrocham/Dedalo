@@ -46,6 +46,7 @@ class RewardsConfig:
     step: float = -0.005
     wall: float = -0.02
     revisit: float = -0.01
+    novelty: float = 0.0
 
 
 @dataclass
@@ -83,6 +84,11 @@ class CurriculumConfig:
 
 
 @dataclass
+class TrainConfig:
+    time_budget_s: float = 0.0
+
+
+@dataclass
 class ValidationConfig:
     suite: str = "val_v1"
     every: Union[int, str] = "auto"
@@ -115,6 +121,7 @@ class BCConfig:
     lr: float = 1e-3
     weight_decay: float = 1e-4
     val_every_epochs: int = 1
+    patience: int = 3
 
 
 @dataclass
@@ -133,6 +140,9 @@ class DaggerConfig:
     weight_decay: float = 1e-4
     augment: bool = True
     val_every_iteration: int = 1
+    rollout_sampling: str = "stochastic"
+    state_sampling: str = "recent"
+    patience: int = 3
 
 
 @dataclass
@@ -147,17 +157,19 @@ class PPOConfig:
     gae_lambda: float = 0.95
     clip_range: float = 0.2
     ent_coef: float = 0.01
+    ent_coef_final: float = 0.001
     vf_coef: float = 0.5
     log_every_steps: int = 4096
 
 
 @dataclass
 class EvolutionConfig:
+    strategy: str = "ga"
     population: int = 64
     generations: int = 100
     elites: int = 4
     tournament_k: int = 3
-    crossover_rate: float = 0.7
+    crossover_rate: float = 0.0
     mutation_rate: float = 0.1
     sigma0: float = 0.05
     sigma_decay: float = 0.995
@@ -169,6 +181,12 @@ class EvolutionConfig:
     l2: float = 1e-4
     efficiency_weight: float = 0.5
     progress_weight: float = 0.5
+    coverage_weight: float = 0.2
+    wall_penalty: float = 0.5
+    es_learning_rate: float = 0.02
+    relative_sigma: bool = False
+    halving: bool = False
+    warm_start_fraction: float = 0.25
     val_every_generations: int = 10
 
 
@@ -189,6 +207,7 @@ class Config:
     obs: ObsConfig = field(default_factory=ObsConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
     curriculum: CurriculumConfig = field(default_factory=CurriculumConfig)
+    train: TrainConfig = field(default_factory=TrainConfig)
     validation: ValidationConfig = field(default_factory=ValidationConfig)
     tracking: TrackingConfig = field(default_factory=TrackingConfig)
     viz: VizConfig = field(default_factory=VizConfig)

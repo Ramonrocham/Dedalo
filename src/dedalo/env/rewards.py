@@ -26,6 +26,8 @@ class RewardCalculator:
             value += float(rewards.wall)
         if events["revisit"]:
             value += float(rewards.revisit)
+        elif not events["wall"] and not events["success"]:
+            value += float(rewards.novelty)
         if self.cfg.shaping.mode == "bfs_potential" and not events["success"]:
             before = self._potential(pos_before)
             after = self._potential(pos_after)

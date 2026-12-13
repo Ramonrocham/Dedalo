@@ -2,11 +2,13 @@ import json
 import multiprocessing as mp
 
 import numpy as np
+import pytest
 import torch
 from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.utils import get_action_masks
 
-from dedalo.algorithms.ppo.ppo_train import make_vec_env
+from dedalo.algorithms.common import Deadline
+from dedalo.algorithms.ppo.ppo_train import entropy_schedule, make_vec_env
 from dedalo.algorithms.ppo.sb3_adapter import policy_kwargs
 from dedalo.algorithms.ppo.sb3_export import (
     export_policy,
@@ -56,6 +58,13 @@ def test_export_matches_sb3_logits():
         venv.close()
 
 
+def test_entropy_schedule_interpolates():
+    schedule = entropy_schedule(0.01, 0.001)
+    assert schedule(1.0) == pytest.approx(0.01)
+    assert schedule(0.0) == pytest.approx(0.001)
+    assert schedule(0.5) == pytest.approx(0.0055)
+
+
 def test_maskable_ppo_only_predicts_valid_actions():
     cfg = load_config("ppo", "smoke.yaml")
     model, venv = _model(cfg)
@@ -70,6 +79,37 @@ def test_maskable_ppo_only_predicts_valid_actions():
             obs, _, _dones, _infos = venv.step(actions)
     finally:
         venv.close()
+
+
+def test_deadline_expires_with_virtual_clock():
+    now = {"t": 10.0}
+    deadline = Deadline(5.0, clock=lambda: now["t"])
+    assert not deadline.expired()
+    assert deadline.remaining() == pytest.approx(5.0)
+    now["t"] = 15.0
+    assert deadline.expired()
+    assert deadline.remaining() == 0.0
+    assert Deadline(0.0).expired() is False
+
+
+def test_ppo_stops_on_time_budget(tmp_path):
+    cfg = load_config("ppo", "smoke.yaml", overrides=[
+        "algo.ppo.total_timesteps=256", "algo.ppo.n_envs=1",
+        "algo.ppo.n_steps=32", "algo.ppo.batch_size=32",
+        "algo.ppo.n_epochs=1", "algo.ppo.log_every_steps=64",
+        "validation.every=256", "tracking.checkpoints=1",
+        "train.time_budget_s=0.001",
+    ])
+    root = tmp_path / "runs"
+    run_id, path = create_run_dir(root, "ppo", cfg.run.tag)
+    tracker = Tracker(cfg, run_id, path, root, algo="ppo")
+    algo = create_algorithm("ppo", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    tracker.finish("completed")
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["stop_reason"] == "time_budget"
+    assert manifest["timesteps_actual"] < 256
+    assert (path / "models" / "final.pt").is_file()
 
 
 def test_ppo_smoke(tmp_path):

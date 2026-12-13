@@ -72,10 +72,10 @@ def apply_override(data: dict, assignment: str) -> None:
 
 def load_config(
     algo: str | None = None,
-    config_path: str | Path | None = None,
+    config_path: str | Path | list[str | Path] | None = None,
     overrides: tuple[str, ...] | list[str] = (),
 ) -> Config:
-    """Ordem: default.yaml < config do algoritmo < --config < --set."""
+    """Ordem: default.yaml < config do algoritmo < --config... < --set."""
     cdir = configs_dir()
     merged = _read_yaml(cdir / "default.yaml")
     if algo is not None:
@@ -84,8 +84,10 @@ def load_config(
                 f"Algoritmo desconhecido: {algo!r}. Válidos: {', '.join(ALGO_SCHEMAS)}."
             )
         merged = deep_merge(merged, _read_yaml(cdir / f"{algo}.yaml"))
-    if config_path is not None:
-        extra = Path(config_path)
+    paths = (config_path if isinstance(config_path, (list, tuple))
+             else [config_path] if config_path is not None else [])
+    for raw_path in paths:
+        extra = Path(raw_path)
         if not extra.is_absolute():
             extra = cdir / extra if (cdir / extra).is_file() else Path.cwd() / extra
         merged = deep_merge(merged, _read_yaml(extra))
@@ -101,11 +103,11 @@ def load_config(
 
 def config_from_data(data: dict, source: str = "config") -> Config:
     cfg = build(Config, data, source)
-    validate_config(cfg)
     typed = {}
     for name, raw in cfg.algo.items():
         typed[name] = build(ALGO_SCHEMAS[name], raw, f"{source}.algo.{name}")
     cfg.algo = typed
+    validate_config(cfg)
     return cfg
 
 

@@ -2,6 +2,7 @@ import json
 
 import numpy as np
 
+from dedalo.algorithms.imitation.dagger import collect_rollouts
 from dedalo.algorithms.imitation.dataset import (
     DemoChunk,
     DemoDataset,
@@ -10,6 +11,7 @@ from dedalo.algorithms.imitation.dataset import (
     quantize_observation,
 )
 from dedalo.algorithms.registry import create_algorithm
+from dedalo.models.policy_net import PolicyNet
 from dedalo.config.loader import load_config
 from dedalo.env.core import MazeEnvCore
 from dedalo.env.observation import build_observation
@@ -31,13 +33,16 @@ def test_expert_labels_never_point_to_a_wall():
     cfg = load_config()
     spec = make_preset_maze(cfg, 13, "hard", seed=0)
     rng = np.random.default_rng(0)
-    windows, _vecs, labels, _memories = collect_expert_episode(
+    windows, _vecs, labels, _memories, targets = collect_expert_episode(
         spec, cfg, rng, noise_eps=0.3)
     center = cfg.env.window_radius
     assert labels
-    for window, label in zip(windows, labels):
-        dr, dc = ACTIONS[label]
-        assert window[0, center + dr, center + dc] == 0
+    for window, label, target in zip(windows, labels, targets):
+        assert target[label] == 1
+        assert target.sum() >= 1
+        for action in np.flatnonzero(target):
+            dr, dc = ACTIONS[action]
+            assert window[0, center + dr, center + dc] == 0
 
 
 def test_dataset_augmentation_and_batches():
@@ -70,6 +75,43 @@ def test_dataset_augmentation_and_batches():
     assert len(dataset) == 100
     dataset.truncate(0)
     assert len(dataset) == 0
+
+
+def _single_chunk(label: int, value: int = 0) -> DemoChunk:
+    windows = np.zeros((1, 3, 7, 7), dtype=np.uint8)
+    windows[:, 1] = value
+    targets = np.zeros((1, 4), dtype=np.uint8)
+    targets[0, label] = 1
+    return DemoChunk(windows, np.zeros((1, 7), np.float32),
+                     np.array([label], dtype=np.int64), targets=targets)
+
+
+def test_dataset_weighted_sampling_prefers_recent_chunks():
+    dataset = DemoDataset(3, obs_version=1)
+    dataset.add_chunk(_single_chunk(0))
+    dataset.add_chunk(_single_chunk(1))
+    obs, labels = dataset.sample_batch(64, np.random.default_rng(0),
+                                       chunk_weights=np.array([0.0, 1.0]))
+    assert obs["window"].shape == (64, 3, 7, 7)
+    assert np.all(labels == 1)
+
+
+def test_dagger_rollouts_have_soft_targets_and_agreement():
+    cfg = load_config("dagger", "smoke.yaml")
+    spec = make_preset_maze(cfg, 9, "hard", seed=0)
+    policy = PolicyNet("tiny", cfg.env.window_radius, action_masking=True,
+                       obs_version=cfg.obs.version,
+                       memory_radius=cfg.obs.memory_radius)
+    chunks, successes, steps, agreement = collect_rollouts(
+        policy, [spec], beta=1.0, cfg=cfg, rng=np.random.default_rng(0),
+        steps_factor=cfg.env.steps_factor)
+    chunk = chunks[0]
+    assert steps > 0 and len(successes) == 1
+    assert chunk.targets is not None
+    assert np.all(chunk.targets.sum(axis=1) >= 1)
+    assert np.all(chunk.targets[np.arange(len(chunk.labels)),
+                                chunk.labels] == 1)
+    assert 0.0 <= agreement <= 1.0
 
 
 def test_quantize_observation_roundtrip():

@@ -25,8 +25,10 @@ def _task(task):
                        prepared=[runner.prepare(spec) for spec in specs])
     set_genome(_WORKER["policy"], genome)
     records = _WORKER["runner"].run_prepared(_WORKER["prepared"])
-    return fitness_from_records(records, genome, cfg_algo.efficiency_weight,
-                                cfg_algo.progress_weight, cfg_algo.l2)
+    penalty = 0.0 if cfg.env.action_masking else float(cfg_algo.wall_penalty)
+    return fitness_from_records(
+        records, genome, cfg_algo.efficiency_weight, cfg_algo.progress_weight,
+        cfg_algo.l2, cfg_algo.coverage_weight, penalty)
 
 
 class FitnessEvaluator:

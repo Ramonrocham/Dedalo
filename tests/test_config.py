@@ -23,7 +23,7 @@ def test_load_default():
 def test_algo_config_merged_and_typed():
     cfg = load_config("bc")
     assert "bc" in cfg.algo
-    assert cfg.algo["bc"].epochs == 8
+    assert cfg.algo["bc"].epochs == 20
     cfg2 = load_config("ppo")
     assert cfg2.algo["ppo"].n_envs == 8
 
@@ -61,6 +61,35 @@ def test_smoke_merges_algo_sections():
     assert cfg.model.preset == "tiny"
     assert cfg.algo["evolution"].population == 8
     assert cfg.tracking.checkpoints == 2
+
+
+def test_v2_config_enables_new_defaults():
+    cfg = load_config("ppo", "v2.yaml")
+    assert cfg.obs.version == 2 and cfg.obs.memory_radius == 10
+    assert cfg.env.action_masking is True
+    assert cfg.evaluation.modes == ["deterministic", "sampled"]
+    assert cfg.algo["ppo"].ent_coef_final == 0.001
+    assert cfg.algo["evolution"].relative_sigma is True
+    assert cfg.algo["evolution"].halving is True
+    assert cfg.algo["dagger"].state_sampling == "recent"
+
+
+def test_ablation_configs_load():
+    no_memory = load_config("bc", "abl_no_memory.yaml")
+    assert no_memory.obs.version == 1
+    no_mask = load_config("bc", "abl_no_mask.yaml")
+    assert no_mask.env.action_masking is False
+    no_shaping = load_config("ppo", "abl_no_shaping.yaml")
+    assert no_shaping.env.shaping.mode == "none"
+    no_novelty = load_config("ppo", "abl_no_novelty.yaml")
+    assert no_novelty.env.rewards.novelty == 0.0
+
+
+def test_multiple_configs_merge_in_order():
+    cfg = load_config("ppo", ["v2.yaml", "abl_no_memory.yaml"])
+    assert cfg.obs.version == 1
+    assert cfg.algo["ppo"].ent_coef_final == 0.001
+    assert cfg.env.action_masking is True
 
 
 def test_to_dict_roundtrip_shape():

@@ -1,0 +1,4 @@
+# Ablação: observação v1, sem memória de longo prazo.
+# Compara o ganho da memória v2 mantendo máscara e demais ajustes.
+obs:
+  version: 1

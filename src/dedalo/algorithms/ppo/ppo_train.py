@@ -32,6 +32,14 @@ def linear_schedule(initial: float):
     return schedule
 
 
+def entropy_schedule(start: float, end: float):
+    """Entropia cai linearmente de start (início) até end (fim)."""
+    def schedule(progress_remaining: float) -> float:
+        return float(end) + (float(start) - float(end)) * float(progress_remaining)
+
+    return schedule
+
+
 def _make_env(cfg, seed: int, stage_value, gamma: float):
     return MazeGymEnv(cfg, seed=seed, stage_value=stage_value, gamma=gamma)
 
@@ -85,14 +93,20 @@ class PPOTrainer(Algorithm):
                                   // max(1, self.cfg.tracking.checkpoints)))
             callback = TrackerCallback(
                 self.tracker, self.cfg, sampler, stage_value,
-                cfg_algo.log_every_steps, val_every)
+                cfg_algo.log_every_steps, val_every,
+                ent_coef_start=cfg_algo.ent_coef,
+                ent_coef_end=cfg_algo.ent_coef_final,
+                deadline=self.deadline)
             model.tracker_callback = callback
             model.learn(total_timesteps=cfg_algo.total_timesteps,
                         callback=callback, progress_bar=False)
             self.policy = export_policy(model, self.cfg)
+            if callback.stopped_by_deadline:
+                self.stop_reason = "time_budget"
             self.tracker.set_manifest(env_steps_total=int(model.num_timesteps),
                                       samples_total=int(model.num_timesteps),
-                                      expert_queries_total=0)
+                                      expert_queries_total=0,
+                                      timesteps_actual=int(model.num_timesteps))
             self.tracker.save_checkpoint(self.policy, "final")
         finally:
             venv.close()

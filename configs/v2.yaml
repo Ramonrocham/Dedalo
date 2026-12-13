@@ -1,0 +1,38 @@
+# Dédalo v2: memória, máscara de ações, avaliação dual e melhorias de treino.
+# Use como configuração extra: `python -m dedalo train --algo ppo --config v2.yaml`.
+run:
+  tag: v2
+
+obs:
+  version: 2
+  memory_radius: 10
+
+env:
+  action_masking: true
+  rewards: {novelty: 0.01}
+
+train:
+  time_budget_s: 0
+
+evaluation:
+  modes: [deterministic, sampled]
+
+algo:
+  bc:
+    epochs: 20
+    patience: 3
+  dagger:
+    rollout_sampling: stochastic
+    state_sampling: recent
+    patience: 3
+  ppo:
+    ent_coef: 0.01
+    ent_coef_final: 0.001
+    log_every_steps: 4096
+  evolution:
+    strategy: ga
+    relative_sigma: true
+    halving: true
+    warm_start_fraction: 0.25
+    coverage_weight: 0.3
+    val_every_generations: 10

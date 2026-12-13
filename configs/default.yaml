@@ -19,7 +19,7 @@ env:
   steps_factor: 10
   min_steps: 100
   action_masking: true
-  rewards: {goal: 1.0, step: -0.005, wall: -0.02, revisit: -0.01}
+  rewards: {goal: 1.0, step: -0.005, wall: -0.02, revisit: -0.01, novelty: 0.0}
   shaping: {mode: bfs_potential, scale: 0.02}
 
 obs:
@@ -28,6 +28,9 @@ obs:
 
 model:
   preset: small
+
+train:
+  time_budget_s: 0
 
 curriculum:
   enabled: true

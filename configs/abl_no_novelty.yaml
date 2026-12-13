@@ -1,0 +1,3 @@
+# Ablação: recompensa de novidade desligada.
+env:
+  rewards: {novelty: 0.0}

@@ -1,0 +1,3 @@
+# Ablação: PPO sem shaping por potencial BFS (informação privilegiada só no treino).
+env:
+  shaping: {mode: none}

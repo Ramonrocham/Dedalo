@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from dedalo.algorithms.evolution.evolution import breed
+from dedalo.algorithms.evolution.evolution import breed, evaluate_generation
 from dedalo.algorithms.evolution.fitness import fitness_from_records
 from dedalo.algorithms.evolution.genome import from_genome, genome_size, to_genome
 from dedalo.algorithms.evolution.operators import crossover, mutate
@@ -51,6 +51,29 @@ def test_operators_shape_and_elitism():
     assert not np.array_equal(mutated, population[0])
 
 
+def test_halving_evaluates_survivors_on_more_mazes():
+    class FakeEvaluator:
+        def __init__(self):
+            self.calls = []
+
+        def evaluate(self, genomes, generation, specs):
+            self.calls.append((len(genomes), len(specs), generation))
+            return ([float(index) for index in range(len(genomes))],
+                    [{"index": index} for index in range(len(genomes))])
+
+    class Sampler:
+        def sample(self):
+            return None
+
+    cfg = EvolutionConfig(population=8, mazes_per_eval=8, halving=True)
+    evaluator = FakeEvaluator()
+    genomes = [np.zeros(3, np.float32) + index for index in range(8)]
+    fitnesses, stats = evaluate_generation(evaluator, genomes, 3, Sampler(), cfg)
+    assert evaluator.calls == [(8, 2, 3), (4, 6, 301)]
+    assert fitnesses[0] == 0.0 and fitnesses[4] == 3.0
+    assert fitnesses[7] == 0.0 and stats[7] == {"index": 0}
+
+
 def test_fitness_values():
     success = fitness_from_records([_record(True)], np.zeros(10, np.float32),
                                    0.5, 0.5, 0.0)
@@ -61,6 +84,25 @@ def test_fitness_values():
     penalized = fitness_from_records([_record(True)], np.ones(10, np.float32),
                                      0.5, 0.5, 0.1)
     assert penalized[0] < 1.5
+
+
+def test_evolution_es_smoke(tmp_path):
+    cfg = load_config("evolution", "smoke.yaml", overrides=[
+        "algo.evolution.strategy=es", "algo.evolution.population=4",
+        "algo.evolution.generations=1", "algo.evolution.mazes_per_eval=2",
+        "algo.evolution.workers=1", "algo.evolution.immigrants=0.0",
+        "algo.evolution.val_every_generations=0", "tracking.checkpoints=1",
+    ])
+    root = tmp_path / "runs"
+    run_id, path = create_run_dir(root, "evolution", cfg.run.tag)
+    tracker = Tracker(cfg, run_id, path, root, algo="evolution")
+    algo = create_algorithm("evolution", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    tracker.finish("completed")
+    assert (path / "models" / "final.pt").is_file()
+    rows = [json.loads(line) for line in
+            (path / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert sum(row["kind"] == "train" for row in rows) == 1
 
 
 def test_evolution_smoke(tmp_path):

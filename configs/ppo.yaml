@@ -10,5 +10,6 @@ algo:
     gae_lambda: 0.95
     clip_range: 0.2
     ent_coef: 0.01
+    ent_coef_final: 0.001
     vf_coef: 0.5
     log_every_steps: 4096

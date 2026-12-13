@@ -1,0 +1,3 @@
+# Ablação: rede sem máscara de ações (o agente pode tentar entrar em paredes).
+env:
+  action_masking: false

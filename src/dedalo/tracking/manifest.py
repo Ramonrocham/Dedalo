@@ -35,6 +35,12 @@ def build_manifest(run_id: str, algo: str, tag: str, config_hash: str,
         "config_hash": config_hash,
         "parent_run": parent_run,
         "benchmark_version": None,
+        "time_budget_s": 0.0,
+        "stop_reason": "running",
+        "epochs_completed": 0,
+        "iterations_completed": 0,
+        "generations_completed": 0,
+        "timesteps_actual": 0,
     }
 
 

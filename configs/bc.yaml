@@ -3,8 +3,9 @@ algo:
     n_mazes: 5000
     noise_eps: 0.1
     augment: true
-    epochs: 8
+    epochs: 20
     batch_size: 512
     lr: 0.001
     weight_decay: 0.0001
     val_every_epochs: 1
+    patience: 3

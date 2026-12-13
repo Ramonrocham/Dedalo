@@ -1,7 +1,29 @@
-"""Utilitários compartilhados: checkpoints por porcentagem."""
+"""Utilitários compartilhados: checkpoints e orçamento de tempo."""
+
+import time
 
 from dedalo.models.policy_net import PolicyNet
 from dedalo.tracking.tracker import Tracker
+
+
+class Deadline:
+    """Orçamento de treino; budget <= 0 significa sem limite."""
+
+    def __init__(self, budget_s: float, clock=time.perf_counter):
+        self.budget_s = float(max(budget_s, 0.0))
+        self._clock = clock
+        self._started = clock()
+
+    def elapsed(self) -> float:
+        return self._clock() - self._started
+
+    def expired(self) -> bool:
+        return self.budget_s > 0 and self.elapsed() >= self.budget_s
+
+    def remaining(self) -> float | None:
+        if self.budget_s <= 0:
+            return None
+        return max(self.budget_s - self.elapsed(), 0.0)
 
 
 class PercentCheckpoints:

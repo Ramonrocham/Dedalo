@@ -114,12 +114,27 @@ def validate_config(cfg: Config) -> None:
         raise ConfigError("env.steps_factor e env.min_steps devem ser positivos.")
     if cfg.obs.version not in (1, 2):
         raise ConfigError("obs.version deve ser 1 ou 2.")
+    if cfg.train.time_budget_s < 0:
+        raise ConfigError("train.time_budget_s deve ser >= 0 (0 = sem limite).")
     if cfg.obs.memory_radius < cfg.env.window_radius:
         raise ConfigError("obs.memory_radius deve ser >= env.window_radius.")
     if cfg.env.shaping.mode not in VALID_SHAPING:
         raise ConfigError(f"env.shaping.mode deve ser um de {VALID_SHAPING}.")
     if cfg.model.preset not in VALID_PRESETS:
         raise ConfigError(f"model.preset deve ser um de {VALID_PRESETS}.")
+    if getattr(cfg.algo.get("dagger"), "rollout_sampling", "stochastic") not in (
+            "deterministic", "stochastic"):
+        raise ConfigError("algo.dagger.rollout_sampling deve ser deterministic "
+                          "ou stochastic.")
+    if getattr(cfg.algo.get("dagger"), "state_sampling", "recent") not in (
+            "uniform", "recent"):
+        raise ConfigError("algo.dagger.state_sampling deve ser uniform ou recent.")
+    evolution = cfg.algo.get("evolution")
+    if evolution is not None:
+        if evolution.strategy not in ("ga", "es"):
+            raise ConfigError("algo.evolution.strategy deve ser 'ga' ou 'es'.")
+        _check_unit(evolution.warm_start_fraction,
+                    "algo.evolution.warm_start_fraction")
     if not cfg.evaluation.modes or any(
             mode not in ("deterministic", "sampled")
             for mode in cfg.evaluation.modes):

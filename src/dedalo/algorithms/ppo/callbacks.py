@@ -12,7 +12,9 @@ class TrackerCallback(BaseCallback):
     """Ponte entre o SB3 e o tracker do projeto."""
 
     def __init__(self, tracker, cfg, sampler, stage_value, log_every_steps: int,
-                 val_every_steps: int, verbose: int = 0):
+                 val_every_steps: int, verbose: int = 0,
+                 ent_coef_start: float | None = None,
+                 ent_coef_end: float | None = None, deadline=None):
         super().__init__(verbose)
         self.tracker = tracker
         self.cfg = cfg
@@ -28,9 +30,18 @@ class TrackerCallback(BaseCallback):
         self._interval_successes = 0
         self._interval_returns: list[float] = []
         self._interval_lengths: list[int] = []
+        self._entropy = None
+        self.deadline = deadline
+        self.stopped_by_deadline = False
+        if ent_coef_start is not None and ent_coef_end is not None:
+            from dedalo.algorithms.ppo.ppo_train import entropy_schedule
+
+            self._entropy = entropy_schedule(ent_coef_start, ent_coef_end)
 
     # -- ciclo de vida ------------------------------------------------------
     def _on_training_start(self) -> None:
+        if self._entropy is not None:
+            self.model.ent_coef = float(self._entropy(1.0))
         self.policy = export_policy(self.model, self.cfg)
         self.pct.maybe_save(self.policy, 0)
         self.tracker.set_manifest(env_steps_total=0, samples_total=0,
@@ -53,10 +64,17 @@ class TrackerCallback(BaseCallback):
                 self._interval_lengths.append(int(episode.get("l", 0)))
             self.sampler.record_success(success)
         self.stage_value.value = int(self.sampler.stage)
+        if self.deadline is not None and self.deadline.expired():
+            self.stopped_by_deadline = True
+            return False
         return True
 
     def after_update(self) -> None:
         """Chamado pelo PPO logo depois de cada atualização de gradiente."""
+        if self._entropy is not None:
+            total = max(int(self.cfg.algo["ppo"].total_timesteps), 1)
+            remaining = 1.0 - self.num_timesteps / total
+            self.model.ent_coef = float(self._entropy(max(remaining, 0.0)))
         metrics = self._collect_metrics()
         self._last_metrics = metrics
         if self.num_timesteps - self._last_logged_step >= self.log_every_steps:

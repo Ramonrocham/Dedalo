@@ -157,6 +157,14 @@ def test_reward_calculator():
     r = calc.compute(approach, (4, 5), (5, 5))
     assert r > 0  # shaping positivo ao se aproximar
 
+    cfg.rewards.novelty = 0.5
+    novelty = calc.compute(approach, (4, 5), (4, 4))
+    cfg.rewards.novelty = 0.0
+    baseline = calc.compute(approach, (4, 5), (4, 4))
+    assert novelty - baseline == pytest.approx(0.5)
+    revisit = {"success": False, "wall": False, "revisit": True}
+    assert calc.compute(revisit, (4, 5), (4, 4)) < novelty
+
 
 def test_gym_env_deterministic_and_solvable():
     cfg = load_config("ppo", "smoke.yaml")
@@ -167,6 +175,7 @@ def test_gym_env_deterministic_and_solvable():
     assert info1["seed"] == info2["seed"]
     assert np.allclose(obs1["window"], obs2["window"])
     assert np.allclose(obs1["vec"], obs2["vec"])
+    assert np.allclose(obs1["memory"], obs2["memory"])
 
     dist_goal = bfs_distances(env1.spec.grid, env1.spec.goal)
     step = 0

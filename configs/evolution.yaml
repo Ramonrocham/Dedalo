@@ -1,10 +1,11 @@
 algo:
   evolution:
+    strategy: ga
     population: 64
     generations: 100
     elites: 4
     tournament_k: 3
-    crossover_rate: 0.7
+    crossover_rate: 0.0
     mutation_rate: 0.1
     sigma0: 0.05
     sigma_decay: 0.995
@@ -16,4 +17,10 @@ algo:
     l2: 0.0001
     efficiency_weight: 0.5
     progress_weight: 0.5
+    coverage_weight: 0.2
+    wall_penalty: 0.5
+    es_learning_rate: 0.02
+    relative_sigma: false
+    halving: false
+    warm_start_fraction: 0.25
     val_every_generations: 10

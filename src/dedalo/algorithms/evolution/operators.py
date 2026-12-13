@@ -19,14 +19,17 @@ def crossover(parent_a: np.ndarray, parent_b: np.ndarray, rate: float,
 
 
 def mutate(genome: np.ndarray, rate: float, sigma: float,
-           rng: np.random.Generator) -> np.ndarray:
+           rng: np.random.Generator, relative: bool = False) -> np.ndarray:
     child = genome.copy()
     if rate <= 0.0:
         return child
     mask = rng.random(child.shape) < rate
     count = int(mask.sum())
     if count:
-        child[mask] += rng.normal(0.0, sigma, size=count)
+        step = rng.normal(0.0, sigma, size=count)
+        if relative:
+            step = step * (np.abs(child[mask]) + 1e-2)
+        child[mask] += step
     return child
 
 
