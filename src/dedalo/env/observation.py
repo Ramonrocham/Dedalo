@@ -27,15 +27,13 @@ def observation_shapes(radius: int, obs_version: int = 1,
     return shapes
 
 
-def _visit_value(count: int, obs_version: int) -> float:
-    if obs_version >= 2:
-        return min(math.log1p(int(count)) / _LOG_VISITS, 1.0)
-    return min(int(count), 4) / 4.0
-
-
-def _in_bounds(grid: np.ndarray, r: int, c: int) -> bool:
-    size = grid.shape[0]
-    return 0 <= r < size and 0 <= c < size
+def _window_bounds(r0: int, c0: int, radius: int, size: int):
+    """Faixa válida do recorte e o deslocamento dentro da janela."""
+    r_lo, r_hi = max(0, r0 - radius), min(size, r0 + radius + 1)
+    c_lo, c_hi = max(0, c0 - radius), min(size, c0 + radius + 1)
+    i0 = r_lo - (r0 - radius)
+    j0 = c_lo - (c0 - radius)
+    return r_lo, r_hi, c_lo, c_hi, i0, i0 + (r_hi - r_lo), j0, j0 + (c_hi - c_lo)
 
 
 def _build_memory(core: MazeEnvCore, memory_radius: int) -> np.ndarray:
@@ -43,17 +41,14 @@ def _build_memory(core: MazeEnvCore, memory_radius: int) -> np.ndarray:
     memory = np.zeros((3, side, side), dtype=np.float32)
     r0, c0 = core.pos
     grid = core.grid
-    for i in range(side):
-        for j in range(side):
-            r, c = r0 - memory_radius + i, c0 - memory_radius + j
-            if not _in_bounds(grid, r, c):
-                memory[0, i, j] = 1.0
-                continue
-            if core.seen_wall[r, c]:
-                memory[0, i, j] = 1.0
-            memory[1, i, j] = _visit_value(core.visits[r, c], 2)
-            if not core.seen[r, c]:
-                memory[2, i, j] = 1.0
+    r_lo, r_hi, c_lo, c_hi, i0, i1, j0, j1 = _window_bounds(
+        r0, c0, memory_radius, grid.shape[0])
+    memory[0, :, :] = 1.0
+    memory[0, i0:i1, j0:j1] = core.seen_wall[r_lo:r_hi, c_lo:c_hi]
+    visits = core.visits[r_lo:r_hi, c_lo:c_hi]
+    memory[1, i0:i1, j0:j1] = np.minimum(
+        np.log1p(visits) / _LOG_VISITS, 1.0)
+    memory[2, i0:i1, j0:j1] = ~core.seen[r_lo:r_hi, c_lo:c_hi]
     return memory
 
 
@@ -66,18 +61,18 @@ def build_observation(core: MazeEnvCore, radius: int, obs_version: int = 1,
     r0, c0 = core.pos
     grid = core.grid
     goal_r, goal_c = core.goal
-    for i in range(side):
-        for j in range(side):
-            r = r0 - radius + i
-            c = c0 - radius + j
-            if not _in_bounds(grid, r, c):
-                window[0, i, j] = 1.0
-                continue
-            if grid[r, c] != 0:
-                window[0, i, j] = 1.0
-            window[1, i, j] = _visit_value(core.visits[r, c], obs_version)
-            if (r, c) == (goal_r, goal_c):
-                window[2, i, j] = 1.0
+    r_lo, r_hi, c_lo, c_hi, i0, i1, j0, j1 = _window_bounds(
+        r0, c0, radius, grid.shape[0])
+    window[0, :, :] = 1.0
+    window[0, i0:i1, j0:j1] = grid[r_lo:r_hi, c_lo:c_hi] != 0
+    visits = core.visits[r_lo:r_hi, c_lo:c_hi]
+    if obs_version >= 2:
+        window[1, i0:i1, j0:j1] = np.minimum(
+            np.log1p(visits) / _LOG_VISITS, 1.0)
+    else:
+        window[1, i0:i1, j0:j1] = np.minimum(visits, 4) / 4.0
+    if r_lo <= goal_r < r_hi and c_lo <= goal_c < c_hi:
+        window[2, goal_r - (r0 - radius), goal_c - (c0 - radius)] = 1.0
     vec = np.zeros(N_VEC, dtype=np.float32)
     dy = goal_r - r0
     dx = goal_c - c0

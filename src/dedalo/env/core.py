@@ -53,13 +53,11 @@ class MazeEnvCore:
         """Marca como conhecidas as células da janela atual (sem olhar o futuro)."""
         r0, c0 = self.pos
         size = self.grid.shape[0]
-        for i in range(2 * radius + 1):
-            for j in range(2 * radius + 1):
-                r, c = r0 - radius + i, c0 - radius + j
-                if 0 <= r < size and 0 <= c < size:
-                    self.seen[r, c] = True
-                    if self.grid[r, c] != 0:
-                        self.seen_wall[r, c] = True
+        r_lo, r_hi = max(0, r0 - radius), min(size, r0 + radius + 1)
+        c_lo, c_hi = max(0, c0 - radius), min(size, c0 + radius + 1)
+        self.seen[r_lo:r_hi, c_lo:c_hi] = True
+        walls = self.grid[r_lo:r_hi, c_lo:c_hi] != 0
+        self.seen_wall[r_lo:r_hi, c_lo:c_hi] |= walls
 
     def valid_actions(self) -> np.ndarray:
         """Máscara booleana das ações cujo destino não é parede."""

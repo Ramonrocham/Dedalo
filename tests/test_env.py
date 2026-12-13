@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 
@@ -115,6 +117,62 @@ def test_observation_v2_does_not_leak_unseen_walls():
     after = build_observation(core, 3, 2, 10)
     for key in ("window", "vec", "mask", "memory"):
         assert np.array_equal(before[key], after[key])
+
+
+def _reference_observation(core, radius, version, memory_radius):
+    """Implementação de referência (laços) usada só no teste de equivalência."""
+    size = core.grid.shape[0]
+    side = 2 * radius + 1
+    window = np.zeros((3, side, side), dtype=np.float32)
+    r0, c0 = core.pos
+    goal_r, goal_c = core.goal
+    for i in range(side):
+        for j in range(side):
+            r, c = r0 - radius + i, c0 - radius + j
+            if not (0 <= r < size and 0 <= c < size):
+                window[0, i, j] = 1.0
+                continue
+            if core.grid[r, c] != 0:
+                window[0, i, j] = 1.0
+            count = int(core.visits[r, c])
+            window[1, i, j] = (min(math.log1p(count) / math.log1p(16), 1.0)
+                               if version >= 2 else min(count, 4) / 4.0)
+            if (r, c) == (goal_r, goal_c):
+                window[2, i, j] = 1.0
+    memory = None
+    if version >= 2:
+        mside = 2 * memory_radius + 1
+        memory = np.zeros((3, mside, mside), dtype=np.float32)
+        for i in range(mside):
+            for j in range(mside):
+                r, c = r0 - memory_radius + i, c0 - memory_radius + j
+                if not (0 <= r < size and 0 <= c < size):
+                    memory[0, i, j] = 1.0
+                    continue
+                if core.seen_wall[r, c]:
+                    memory[0, i, j] = 1.0
+                memory[1, i, j] = min(
+                    math.log1p(int(core.visits[r, c])) / math.log1p(16), 1.0)
+                if not core.seen[r, c]:
+                    memory[2, i, j] = 1.0
+    return window, memory
+
+
+@pytest.mark.parametrize("size,start", [(7, (1, 1)), (21, (10, 10)),
+                                        (61, (30, 30))])
+def test_vectorized_observation_matches_reference(size, start):
+    core, _ = _open_arena(size, start, (size - 2, size - 2))
+    rng = np.random.default_rng(0)
+    for _ in range(20):
+        for version in (1, 2):
+            obs = build_observation(core, 3, version, 10)
+            window, memory = _reference_observation(core, 3, version, 10)
+            assert np.allclose(obs["window"], window, atol=1e-6)
+            if version >= 2:
+                assert np.allclose(obs["memory"], memory, atol=1e-6)
+        core.step(int(rng.integers(4)))
+        if core.done:
+            core.reset()
 
 
 def test_valid_actions_and_masked_random_has_no_wall_bumps():
