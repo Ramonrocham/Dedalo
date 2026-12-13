@@ -147,6 +147,20 @@ def test_bc_smoke(tmp_path):
     assert manifest["samples_total"] == manifest["expert_queries_total"]
 
 
+def test_bc_stops_gracefully_with_tiny_time_budget(tmp_path):
+    cfg, tracker, path = _make_tracker(tmp_path, "bc", [
+        "algo.bc.n_mazes=4", "algo.bc.epochs=1", "algo.bc.batch_size=8",
+        "maze.train_sizes=[7]", "train.time_budget_s=0.0001",
+    ])
+    algo = create_algorithm("bc", cfg, tracker, np.random.default_rng(0))
+    algo.train()
+    tracker.finish("completed")
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["stop_reason"] == "time_budget"
+    assert manifest["epochs_completed"] == 0
+    assert (path / "models" / "final.pt").is_file()
+
+
 def test_dagger_smoke(tmp_path):
     cfg, tracker, path = _make_tracker(tmp_path, "dagger", [
         "algo.dagger.init_bc_mazes=3", "algo.dagger.init_bc_epochs=1",

@@ -67,6 +67,8 @@ def collect_rollouts(policy, specs, beta: float, cfg, rng,
             obs = observations[k]
             options = best_actions(None, cores[idx].pos, dist_goals[idx])
             if not options:
+                successes[idx] = cores[idx].success
+                cores[idx].done = True
                 continue
             target = np.zeros(4, dtype=np.uint8)
             target[options] = 1
@@ -111,6 +113,12 @@ class DAgger(Algorithm):
             dataset = collect_expert_dataset(
                 self.cfg, cfg_algo.init_bc_mazes, self.rng, 0.0, True,
                 self.tracker, self.deadline)
+            if len(dataset) == 0:
+                self.stop_reason = "time_budget"
+                self.tracker.event("empty_dataset", reason="time_budget")
+                self.tracker.set_manifest(iterations_completed=0)
+                self.tracker.save_checkpoint(self.policy, "final")
+                return
             train_epochs(self.policy, dataset, cfg_algo.init_bc_epochs,
                          cfg_algo.batch_size, cfg_algo.lr,
                          cfg_algo.weight_decay, self.rng, self.cfg.run.device)

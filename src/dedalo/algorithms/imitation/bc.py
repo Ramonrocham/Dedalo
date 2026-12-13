@@ -26,6 +26,12 @@ class BehaviorCloning(Algorithm):
         self.tracker.set_manifest(samples_total=len(dataset),
                                   expert_queries_total=len(dataset),
                                   env_steps_total=len(dataset))
+        if len(dataset) == 0:
+            self.stop_reason = "time_budget"
+            self.tracker.event("empty_dataset", reason="time_budget")
+            self.tracker.set_manifest(epochs_completed=0)
+            self.tracker.save_checkpoint(self.policy, "final")
+            return
         pct = PercentCheckpoints(self.tracker, cfg_algo.epochs)
         pct.maybe_save(self.policy, 0)
 
