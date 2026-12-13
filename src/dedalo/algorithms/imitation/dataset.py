@@ -100,24 +100,35 @@ class DemoDataset:
             self._cache.popitem(last=False)
         return memory
 
-    def sample_batch(self, batch_size: int, rng: np.random.Generator,
-                     chunk_weights: np.ndarray | None = None):
+    def _sample_indices(self, batch_size: int, rng: np.random.Generator,
+                        chunk_weights: np.ndarray | None):
         if chunk_weights is None:
             indices = rng.integers(0, self.total, size=batch_size)
             chunk_ids = np.searchsorted(self._starts, indices, side="right") - 1
-            offsets = indices - self._starts[chunk_ids]
-        else:
-            sizes = np.asarray([len(chunk.labels) for chunk in self.chunks],
-                               dtype=np.float64)
-            weights = np.asarray(chunk_weights, dtype=np.float64) * sizes
-            if weights.sum() <= 0:
-                weights = sizes
-            probabilities = weights / weights.sum()
-            chunk_ids = rng.choice(len(self.chunks), size=batch_size,
-                                   p=probabilities)
-            offsets = np.asarray(
-                [rng.integers(0, int(sizes[cid])) for cid in chunk_ids],
-                dtype=np.int64)
+            return chunk_ids, indices - self._starts[chunk_ids]
+        sizes = np.asarray([len(chunk.labels) for chunk in self.chunks],
+                           dtype=np.float64)
+        weights = np.asarray(chunk_weights, dtype=np.float64) * sizes
+        if weights.sum() <= 0:
+            weights = sizes
+        probabilities = weights / weights.sum()
+        chunk_ids = rng.choice(len(self.chunks), size=batch_size,
+                               p=probabilities)
+        offsets = np.asarray(
+            [rng.integers(0, int(sizes[cid])) for cid in chunk_ids],
+            dtype=np.int64)
+        return chunk_ids, offsets
+
+    def _masks_from_windows(self, windows: np.ndarray) -> np.ndarray:
+        masks = np.ones((len(windows), 4), dtype=np.float32)
+        center = self.radius
+        for action, (dr, dc) in enumerate(((-1, 0), (0, 1), (1, 0), (0, -1))):
+            masks[:, action] = (windows[:, 0, center + dr, center + dc] <= 0.5)
+        return masks
+
+    def sample_batch(self, batch_size: int, rng: np.random.Generator,
+                     chunk_weights: np.ndarray | None = None):
+        chunk_ids, offsets = self._sample_indices(batch_size, rng, chunk_weights)
         side = 2 * self.radius + 1
         windows = np.empty((batch_size, 3, side, side), dtype=np.float32)
         vecs = np.empty((batch_size, 7), dtype=np.float32)
@@ -141,11 +152,8 @@ class DemoDataset:
             if targets is not None and chunk.targets is not None:
                 targets[selected] = chunk.targets[offsets[selected]]
         windows[:, 1] /= 255.0 if self.obs_version >= 2 else 4.0
-        masks = np.ones((batch_size, 4), dtype=np.float32)
-        center = self.radius
-        for action, (dr, dc) in enumerate(((-1, 0), (0, 1), (1, 0), (0, -1))):
-            masks[:, action] = (windows[:, 0, center + dr, center + dc] <= 0.5)
-        obs = {"window": windows, "vec": vecs, "mask": masks}
+        obs = {"window": windows, "vec": vecs,
+               "mask": self._masks_from_windows(windows)}
         if memory is not None:
             obs["memory"] = memory
         if targets is not None:

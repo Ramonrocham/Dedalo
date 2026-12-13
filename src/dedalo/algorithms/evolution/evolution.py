@@ -198,6 +198,21 @@ class Evolution(Algorithm):
         self.policy = self._policy_from(best_genome)
         self.tracker.save_checkpoint(self.policy, "final")
 
+    @staticmethod
+    def _es_step(mean, noise, fitnesses, sigma, lr, generation, momentum,
+                 velocity):
+        gradient = np.zeros_like(mean)
+        for index, direction in enumerate(noise):
+            advantage = fitnesses[2 * index] - fitnesses[2 * index + 1]
+            gradient += advantage * direction
+        gradient /= max(len(noise) * sigma, 1e-9)
+        momentum = 0.9 * momentum + 0.1 * gradient
+        velocity = 0.999 * velocity + 0.001 * gradient ** 2
+        m_hat = momentum / (1 - 0.9 ** generation)
+        v_hat = velocity / (1 - 0.999 ** generation)
+        mean = mean + lr * m_hat / (np.sqrt(v_hat) + 1e-8)
+        return mean, momentum, velocity
+
     def _run_es(self, evaluator, sampler, cfg_algo, pct) -> None:
         mean = to_genome(self.policy)
         best_genome = mean.copy()
@@ -206,7 +221,6 @@ class Evolution(Algorithm):
         velocity = np.zeros_like(mean)
         sigma = float(cfg_algo.sigma0)
         lr = float(cfg_algo.es_learning_rate)
-        beta1, beta2 = 0.9, 0.999
         pct.maybe_save(self._policy_from(mean), 0)
         for generation in range(1, cfg_algo.generations + 1):
             if self.deadline_hit():
@@ -230,16 +244,9 @@ class Evolution(Algorithm):
                 best_genome = candidates[best_index].copy()
                 self.tracker.event("new_best", fitness=best_fitness,
                                    generation=generation)
-            gradient = np.zeros_like(mean)
-            for index, direction in enumerate(noise):
-                advantage = fitnesses[2 * index] - fitnesses[2 * index + 1]
-                gradient += advantage * direction
-            gradient /= max(len(noise) * sigma, 1e-9)
-            momentum = beta1 * momentum + (1 - beta1) * gradient
-            velocity = beta2 * velocity + (1 - beta2) * gradient ** 2
-            m_hat = momentum / (1 - beta1 ** generation)
-            v_hat = velocity / (1 - beta2 ** generation)
-            mean = mean + lr * m_hat / (np.sqrt(v_hat) + 1e-8)
+            mean, momentum, velocity = self._es_step(
+                mean, noise, fitnesses, sigma, lr, generation, momentum,
+                velocity)
             sampler.record_success(stats[best_index]["success_rate"])
             self.policy = self._policy_from(best_genome)
             self.tracker.save_live(self.policy)

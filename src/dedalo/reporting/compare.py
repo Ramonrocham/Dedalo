@@ -68,9 +68,13 @@ def aggregate_runs(runs: list[dict]) -> dict:
             "seeds": [entry["seed"] for entry in entries],
             "run_ids": [entry["run_id"] for entry in entries],
         })
+    return {"groups": summaries, "comparisons": _compare_groups(summaries)}
+
+
+def _compare_groups(groups: list[dict]) -> list[dict]:
     comparisons = []
-    for index, first in enumerate(summaries):
-        for second in summaries[index + 1:]:
+    for index, first in enumerate(groups):
+        for second in groups[index + 1:]:
             diff = first["mean"] - second["mean"]
             variance = ((first["std"] ** 2) / first["n"]
                         + (second["std"] ** 2) / second["n"])
@@ -86,7 +90,7 @@ def aggregate_runs(runs: list[dict]) -> dict:
                 "ci_high": high,
                 "inconclusive": bool(inconclusive),
             })
-    return {"groups": summaries, "comparisons": comparisons}
+    return comparisons
 
 
 def compare_payload(summaries: list[dict]) -> dict:
@@ -110,22 +114,25 @@ def compare_payload(summaries: list[dict]) -> dict:
             "aggregates": aggregate_runs(runs)}
 
 
-def comparison_markdown(payload: dict) -> str:
-    lines = [f"# Comparação — benchmark v{payload['benchmark_version']}", ""]
-    lines.append("| run | algoritmo | duração (s) | passos | sucesso treino | "
-                 "sucesso maior | gap |")
-    lines.append("|---|---|---:|---:|---:|---:|---:|")
-    for run in payload["runs"]:
+def _run_table(runs: list[dict]) -> list[str]:
+    lines = ["| run | algoritmo | duração (s) | passos | sucesso treino | "
+             "sucesso maior | gap |",
+             "|---|---|---:|---:|---:|---:|---:|"]
+    for run in runs:
         gen = run["generalization"]
         lines.append(
             f"| {run['run_id']} | {run['algo']} | {run['cost']['duration_s']} | "
             f"{run['cost']['env_steps']} | {_pct(gen.get('success_train_range'))} | "
             f"{_pct(gen.get('success_unseen_larger'))} | "
             f"{_pct(gen.get('generalization_gap'))} |")
-    lines += ["", "## Generalização por preset", ""]
-    lines.append("| run | preset | max_size_90 | max_size_50 |")
-    lines.append("|---|---|---:|---:|")
-    for run in payload["runs"]:
+    return lines
+
+
+def _generalization_section(runs: list[dict]) -> list[str]:
+    lines = ["", "## Generalização por preset", "",
+             "| run | preset | max_size_90 | max_size_50 |",
+             "|---|---|---:|---:|"]
+    for run in runs:
         gen = run["generalization"]
         presets = sorted(set(gen.get("max_size_90", {})) |
                          set(gen.get("max_size_50", {})))
@@ -133,16 +140,26 @@ def comparison_markdown(payload: dict) -> str:
             lines.append(f"| {run['run_id']} | {preset} | "
                          f"{gen.get('max_size_90', {}).get(preset, '—')} | "
                          f"{gen.get('max_size_50', {}).get(preset, '—')} |")
-    mode_rows = [(run, mode, data) for run in payload["runs"]
-                 for mode, data in run["benchmark"].get("modes", {}).items()]
-    if mode_rows:
-        lines += ["", "## Sucesso por modo", "",
-                  "| run | modo | episódios | sucesso |", "|---|---|---:|---:|"]
-        for run, mode, data in mode_rows:
-            lines.append(f"| {run['run_id']} | {mode} | "
-                         f"{data.get('n_episodes', 0)} | "
-                         f"{_pct(data.get('success_overall'))} |")
+    return lines
+
+
+def _mode_section(runs: list[dict]) -> list[str]:
+    rows = [(run, mode, data) for run in runs
+            for mode, data in run["benchmark"].get("modes", {}).items()]
+    if not rows:
+        return []
+    lines = ["", "## Sucesso por modo", "",
+             "| run | modo | episódios | sucesso |", "|---|---|---:|---:|"]
+    for run, mode, data in rows:
+        lines.append(f"| {run['run_id']} | {mode} | "
+                     f"{data.get('n_episodes', 0)} | "
+                     f"{_pct(data.get('success_overall'))} |")
+    return lines
+
+
+def _aggregate_sections(payload: dict) -> list[str]:
     aggregates = payload.get("aggregates", {})
+    lines: list[str] = []
     groups = aggregates.get("groups", [])
     if groups:
         lines += ["", "## Agregado por grupo", "",
@@ -165,11 +182,25 @@ def comparison_markdown(payload: dict) -> str:
                 f"{item['diff'] * 100:+.1f} p.p. | "
                 f"[{item['ci_low'] * 100:+.1f}, {item['ci_high'] * 100:+.1f}] | "
                 f"{status} |")
-    lines += ["", "## Falhas", ""]
-    for run in payload["runs"]:
+    return lines
+
+
+def _failure_section(runs: list[dict]) -> list[str]:
+    lines = ["", "## Falhas", ""]
+    for run in runs:
         failures = run.get("failures") or {}
         text = ", ".join(f"{key}: {value:.1%}" for key, value in failures.items())
         lines.append(f"- **{run['algo']}**: {text or '_sem dados_'}")
+    return lines
+
+
+def comparison_markdown(payload: dict) -> str:
+    lines = [f"# Comparação — benchmark v{payload['benchmark_version']}", ""]
+    lines += _run_table(payload["runs"])
+    lines += _generalization_section(payload["runs"])
+    lines += _mode_section(payload["runs"])
+    lines += _aggregate_sections(payload)
+    lines += _failure_section(payload["runs"])
     lines += ["", "## Arquivos", "",
               "Os números exatos e os intervalos de confiança estão em "
               "`comparison.json` e nos `summary_posts.json` de cada run."]
