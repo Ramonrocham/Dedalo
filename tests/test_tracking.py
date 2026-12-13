@@ -73,7 +73,7 @@ def test_tracker_files_and_metrics(tmp_path):
 def test_maybe_validate_saves_best(tmp_path):
     calls = []
 
-    def fake_validate(policy):
+    def fake_validate(policy, **context):
         calls.append(policy)
         return {"val_success_overall": 0.4 if len(calls) == 1 else 0.3,
                 "val_spl": 0.2, "val_path_ratio": 1.5,
@@ -91,7 +91,7 @@ def test_maybe_validate_saves_best(tmp_path):
 
 
 def test_maybe_validate_rate_limit(tmp_path):
-    def fake_validate(policy):
+    def fake_validate(policy, **context):
         return {"val_success_overall": 0.4}
 
     tracker, _, _ = _tracker(tmp_path, fake_validate,

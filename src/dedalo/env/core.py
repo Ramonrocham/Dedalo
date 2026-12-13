@@ -40,6 +40,8 @@ class MazeEnvCore:
         self.seen_wall = np.zeros(self.grid.shape, dtype=bool)
         self.last_action = -1
         self.wall_bumps = 0
+        self.bump_streak = 0
+        self.max_bump_streak = 0
         self.revisit_steps = 0
         self.dead_end_entries = 0
         self.success = False
@@ -80,7 +82,10 @@ class MazeEnvCore:
         wall = not in_bounds(self.grid, nr, nc) or self.grid[nr, nc] != 0
         if wall:
             self.wall_bumps += 1
+            self.bump_streak += 1
+            self.max_bump_streak = max(self.max_bump_streak, self.bump_streak)
         else:
+            self.bump_streak = 0
             revisit = self.visits[nr, nc] > 0
             if revisit:
                 self.revisit_steps += 1

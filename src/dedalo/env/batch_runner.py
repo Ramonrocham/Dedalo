@@ -31,6 +31,8 @@ class EpisodeRecord:
     inference_ms: float
     path: list = field(default_factory=list)
     structural: dict = field(default_factory=dict)
+    max_consecutive_bumps: int = 0
+    coverage: float = 0.0
 
 
 @dataclass
@@ -47,7 +49,7 @@ class BatchRunner:
 
     def __init__(self, policy: Any, window_radius: int, steps_factor: float = 10.0,
                  min_steps: int = 100, compute_structural: bool = True,
-                 keep_path: bool = True):
+                 keep_path: bool = True, deterministic: bool = True):
         self.policy = policy
         self.radius = int(window_radius)
         self.steps_factor = float(steps_factor)
@@ -56,6 +58,7 @@ class BatchRunner:
         self.keep_path = bool(keep_path)
         self.obs_version = int(getattr(policy, "obs_version", 1))
         self.memory_radius = int(getattr(policy, "memory_radius", 10))
+        self.deterministic = bool(deterministic)
 
     def prepare(self, spec: MazeSpec) -> PreparedEpisode:
         dist_start = bfs_distances(spec.grid, spec.start)
@@ -98,7 +101,8 @@ class BatchRunner:
                     for key in observations[0]
                 }
                 t0 = time.perf_counter()
-                actions = self.policy.act(batched, deterministic=True)
+                actions = self.policy.act(batched,
+                                          deterministic=self.deterministic)
                 elapsed = (time.perf_counter() - t0) * 1000.0
             actions = np.asarray(actions).reshape(-1)
             share = elapsed / max(len(active), 1)
@@ -126,6 +130,13 @@ class BatchRunner:
                         inference_ms=inference_ms[idx],
                         path=list(core.path) if self.keep_path else [],
                         structural=structural,
+                        max_consecutive_bumps=core.max_bump_streak,
+                        coverage=self._coverage(core, spec),
                     )
             active = [i for i in active if not cores[i].done]
         return [r for r in records if r is not None]
+
+    @staticmethod
+    def _coverage(core: MazeEnvCore, spec: MazeSpec) -> float:
+        free = int((spec.grid == 0).sum())
+        return len(set(core.path)) / max(free, 1)

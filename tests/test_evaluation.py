@@ -43,7 +43,7 @@ def test_suites_are_deterministic_and_disjoint():
     cfg = load_config()
     val = suite_episodes_named(cfg, "val_v1")
     val2 = suite_episodes_named(cfg, "val_v1")
-    assert len(val) == 3 * 2 * 20
+    assert len(val) == 3 * 2 * 40
     assert [s.seed for s in val] == [s.seed for s in val2]
     for a, b in zip(val, val2):
         assert np.array_equal(a.grid, b.grid)
@@ -104,6 +104,9 @@ def test_failure_classification():
     assert dist["loop"] == pytest.approx(1 / 3)
     empty = failure_distribution([ok])
     assert sum(empty.values()) == 0.0
+    stuck = _record(False, True, 0, [(1, 1)])
+    stuck.wall_bumps = int(0.8 * stuck.steps) or 1
+    assert classify_failure(stuck) == "wall_stuck"
 
 
 def test_expert_reaches_goal_and_random_does_not_crash():
@@ -128,12 +131,13 @@ def test_validation_fn_writes_jsonl(tmp_path):
     out = tmp_path / "eval" / "validation.jsonl"
     fn = make_validation_fn(cfg, "val_v1", out)
     metrics = fn(PolicyNet("tiny"))
-    assert set(metrics) == {"val_success_overall", "val_success_by_size",
-                            "val_spl", "val_path_ratio"}
+    assert {"val_success_overall", "val_success_by_size",
+            "val_success_by_preset", "val_spl", "val_path_ratio",
+            "val_bump_rate", "val_loop_rate"} <= set(metrics)
     lines = out.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
-    assert record["suite"] == "val_v1" and record["n"] == 120
+    assert record["suite"] == "val_v1" and record["n"] == 240
 
 
 def test_evaluate_run_writes_files(tmp_path):
@@ -149,6 +153,8 @@ def test_evaluate_run_writes_files(tmp_path):
     assert (path / "eval" / "final_episodes.csv").is_file()
     assert (path / "eval" / "final_by_cell.csv").is_file()
     assert (path / "eval" / "final_summary.json").is_file()
+    assert (path / "eval" / "meta.json").is_file()
     assert summary["suite"] == "val_v1" and summary["quick"] is True
+    assert set(summary["modes"]) == {"deterministic", "sampled"}
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["benchmark_version"] == 1

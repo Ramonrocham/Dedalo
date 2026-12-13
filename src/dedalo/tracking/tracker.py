@@ -122,6 +122,20 @@ class Tracker:
         save_ckpt(self.path / "models" / "live.pt", policy, self._meta())
         return True
 
+    def _policy_identity(self, policy: PolicyNet) -> dict:
+        return {
+            "run_id": self.run_id,
+            "algo": self.manifest.get("algo"),
+            "tag": self.manifest.get("tag"),
+            "seed": self.cfg.run.seed,
+            "n_params": int(policy.n_params()),
+            "obs_version": int(getattr(policy, "obs_version", 1)),
+            "action_masking": bool(getattr(policy, "action_masking", False)),
+            "duration_s": round(self.elapsed(), 3),
+            "env_steps": self.manifest.get("env_steps_total"),
+            "config_hash": self.manifest.get("config_hash"),
+        }
+
     def maybe_validate(self, policy: PolicyNet, step: int,
                        force: bool = False) -> dict | None:
         if self.validation_fn is None:
@@ -129,7 +143,9 @@ class Tracker:
         every = self.cfg.validation.every
         if not force and isinstance(every, int) and step - self._last_val_step < every:
             return None
-        metrics = self.validation_fn(policy)
+        metrics = self.validation_fn(
+            policy, step=int(step), elapsed_s=round(self.elapsed(), 3),
+            **self._policy_identity(policy))
         self._last_val_step = int(step)
         self.log("val", step, **metrics)
         value = float(metrics.get("val_success_overall", 0.0))

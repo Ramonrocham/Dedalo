@@ -102,6 +102,7 @@ class VizConfig:
 @dataclass
 class EvaluationConfig:
     benchmark: str = "benchmark_v1"
+    modes: list = field(default_factory=lambda: ["deterministic", "sampled"])
 
 
 @dataclass

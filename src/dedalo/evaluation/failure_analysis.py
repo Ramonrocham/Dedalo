@@ -1,19 +1,25 @@
-"""Classificação de falhas: loop, armadilha de beco ou vagueio."""
+"""Classificação de falhas mutuamente exclusivas."""
+
+from collections import Counter
 
 from dedalo.env.batch_runner import EpisodeRecord
+from dedalo.evaluation.episode_metrics import (
+    LOOP_THRESHOLD,
+    WALL_STUCK_THRESHOLD,
+)
+
+FAILURE_KINDS = ("wall_stuck", "loop", "dead_end_trap", "wandering")
 
 
 def classify_failure(record: EpisodeRecord) -> str | None:
-    """None para sucesso; senão 'loop', 'dead_end_trap' ou 'wandering'."""
+    """None para sucesso; senão uma das FAILURE_KINDS."""
     if record.success:
         return None
-    # Detecta laço a partir do próprio EpisodeRecord (mesmo limiar de métricas).
-    from dedalo.evaluation.episode_metrics import LOOP_THRESHOLD
-    from collections import Counter
-
+    steps = max(record.steps, 1)
+    if record.wall_bumps / steps > WALL_STUCK_THRESHOLD:
+        return "wall_stuck"
     counts = Counter(record.path)
-    looped = bool(counts) and max(counts.values()) >= LOOP_THRESHOLD
-    if looped:
+    if counts and max(counts.values()) >= LOOP_THRESHOLD:
         return "loop"
     if record.truncated and record.dead_end_entries > 0:
         return "dead_end_trap"
@@ -23,8 +29,8 @@ def classify_failure(record: EpisodeRecord) -> str | None:
 def failure_distribution(records: list[EpisodeRecord]) -> dict:
     failures = [r for r in records if not r.success]
     if not failures:
-        return {"loop": 0.0, "dead_end_trap": 0.0, "wandering": 0.0}
-    counts = {"loop": 0, "dead_end_trap": 0, "wandering": 0}
+        return {kind: 0.0 for kind in FAILURE_KINDS}
+    counts = {kind: 0 for kind in FAILURE_KINDS}
     for record in failures:
         counts[classify_failure(record)] += 1
     total = len(failures)
@@ -33,8 +39,7 @@ def failure_distribution(records: list[EpisodeRecord]) -> dict:
 
 def failure_by_size(records: list[EpisodeRecord]) -> dict[str, dict]:
     out: dict[str, dict] = {}
-    sizes = sorted({r.size for r in records})
-    for size in sizes:
+    for size in sorted({r.size for r in records}):
         group = [r for r in records if r.size == size]
         out[str(size)] = failure_distribution(group)
     return out

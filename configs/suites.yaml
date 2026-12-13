@@ -3,7 +3,7 @@ suites:
   val_v1:
     sizes: [11, 21, 31]
     presets: [medium, hard]
-    episodes: 20
+    episodes: 40
     seed_range: val
   benchmark_v1:
     sizes: [7, 11, 15, 21, 31, 41, 61]

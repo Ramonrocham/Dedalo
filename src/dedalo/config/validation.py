@@ -120,6 +120,10 @@ def validate_config(cfg: Config) -> None:
         raise ConfigError(f"env.shaping.mode deve ser um de {VALID_SHAPING}.")
     if cfg.model.preset not in VALID_PRESETS:
         raise ConfigError(f"model.preset deve ser um de {VALID_PRESETS}.")
+    if not cfg.evaluation.modes or any(
+            mode not in ("deterministic", "sampled")
+            for mode in cfg.evaluation.modes):
+        raise ConfigError("evaluation.modes deve conter deterministic e/ou sampled.")
     if cfg.tracking.checkpoints < 1:
         raise ConfigError("tracking.checkpoints deve ser >= 1.")
     for name in cfg.algo:

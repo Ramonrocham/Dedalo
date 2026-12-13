@@ -47,5 +47,6 @@ viz:
 
 evaluation:
   benchmark: benchmark_v1
+  modes: [deterministic, sampled]
 
 algo: {}

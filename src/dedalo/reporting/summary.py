@@ -68,6 +68,8 @@ def build_summary(run_path: Path) -> dict:
     setup = {
         "model_preset": manifest.get("model_preset"),
         "n_params": manifest.get("n_params"),
+        "obs_version": manifest.get("obs_version", cfg.obs.version),
+        "action_masking": manifest.get("action_masking", cfg.env.action_masking),
         "window": f"{2 * cfg.env.window_radius + 1}x{2 * cfg.env.window_radius + 1}",
         "train_sizes": list(cfg.maze.train_sizes),
         "seed": manifest.get("seed"),
@@ -85,7 +87,9 @@ def build_summary(run_path: Path) -> dict:
         "learning_curve": learning_curve(records),
         "benchmark": {"suite": eval_summary.get("suite"),
                       "benchmark_version": eval_summary.get("benchmark_version"),
-                      "cells": cells},
+                      "cells": cells,
+                      "modes": eval_summary.get("modes", {})},
+        "identity": eval_summary.get("identity", {}),
         "generalization": generalization,
         "failures": failures,
         "media": media,
@@ -108,6 +112,8 @@ def summary_markdown(summary: dict) -> str:
         f"- tag: `{summary['tag']}` | status: `{summary.get('status')}`",
         f"- rede: `{summary['setup']['model_preset']}` "
         f"({summary['setup']['n_params']} parâmetros) | janela {summary['setup']['window']}",
+        f"- observação: v{summary['setup'].get('obs_version', 1)} | "
+        f"máscara: {summary['setup'].get('action_masking')}",
         f"- treino em tamanhos: {summary['setup']['train_sizes']} | seed {summary['setup']['seed']}",
         "", "## Custo", "",
         f"- duração: {summary['cost']['duration_s']} s",
@@ -135,6 +141,12 @@ def summary_markdown(summary: dict) -> str:
                          f"{cell['spl']:.3f} | {ratio} |")
     else:
         lines.append("_Benchmark ainda não avaliado._")
+    modes = summary.get("benchmark", {}).get("modes", {})
+    if modes:
+        lines += ["", "| modo | episódios | sucesso |", "|---|---:|---:|"]
+        for mode, data in modes.items():
+            lines.append(f"| {mode} | {data.get('n_episodes', 0)} | "
+                         f"{_pct(data.get('success_overall'))} |")
     gen = summary.get("generalization", {})
     lines += ["", "## Generalização", ""]
     lines.append(f"- faixa de treino: {_pct(gen.get('success_train_range'))}")

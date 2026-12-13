@@ -39,6 +39,7 @@ def compare_payload(summaries: list[dict]) -> dict:
             "generalization": summary["generalization"],
             "failures": summary["failures"],
             "learning_curve": summary["learning_curve"],
+            "identity": summary.get("identity", {}),
         })
     return {"benchmark_version": version,
             "suite": summaries[0]["benchmark"].get("suite"), "runs": runs}
@@ -67,6 +68,15 @@ def comparison_markdown(payload: dict) -> str:
             lines.append(f"| {run['run_id']} | {preset} | "
                          f"{gen.get('max_size_90', {}).get(preset, '—')} | "
                          f"{gen.get('max_size_50', {}).get(preset, '—')} |")
+    mode_rows = [(run, mode, data) for run in payload["runs"]
+                 for mode, data in run["benchmark"].get("modes", {}).items()]
+    if mode_rows:
+        lines += ["", "## Sucesso por modo", "",
+                  "| run | modo | episódios | sucesso |", "|---|---|---:|---:|"]
+        for run, mode, data in mode_rows:
+            lines.append(f"| {run['run_id']} | {mode} | "
+                         f"{data.get('n_episodes', 0)} | "
+                         f"{_pct(data.get('success_overall'))} |")
     lines += ["", "## Falhas", ""]
     for run in payload["runs"]:
         failures = run.get("failures") or {}
